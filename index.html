@@ -341,9 +341,10 @@
       <strong class="push">JSON・AI清書</strong
       ><button id="close">閉じる</button>
     </div>
-    <p>
-      依頼文と図をコピーしてチャットに貼り付け、返ってきたJSONで下の内容を置き換えてください。自動送信はありません。
+    <p id="aiHelp">
+      選択中の1ページだけを清書します。依頼文と図をコピーしてチャットに貼り付け、返ってきたJSONで下の内容を置き換えてください。自動送信はありません。
     </p>
+    <p id="fileHelp" hidden>読み込んだJSONで全ページを置き換えます。</p>
     <textarea id="raw" aria-label="図のJSON"></textarea>
     <p id="error"></p>
     <div class="row">
@@ -3282,7 +3283,13 @@ SOFTWARE.
     $("save").onclick = () =>
       download(new Blob([pack()], { type: "application/json" }), "散開図.json");
     $("open").onclick = () => $("file").click();
-    function show(str) {
+    let singlePage = false;
+    function show(str, single = false) {
+      singlePage = single;
+      $("aiHelp").hidden = !single;
+      $("fileHelp").hidden = single;
+      $("prompt").hidden = !single;
+      $("apply").textContent = single ? "このページに反映" : "全ページを置き換え";
       $("raw").value = str;
       $("error").textContent = "";
       $("modal").showModal();
@@ -3292,15 +3299,22 @@ SOFTWARE.
       if (f) show(await f.text());
       e.target.value = "";
     };
-    $("json").onclick = () => show(pack());
+    $("json").onclick = () => show(JSON.stringify({ version: 1, pages: [current()] }), true);
     $("close").onclick = () => $("modal").close();
     $("apply").onclick = () => {
       try {
         const next = parse($("raw").value);
+        if (singlePage && next.length !== 1) {
+          $("error").textContent = "清書結果は1ページ分だけ貼り付けてください。";
+          return;
+        }
         change(() => {
           reset();
-          pages = next;
-          page = 0;
+          if (singlePage) pages[page] = next[0];
+          else {
+            pages = next;
+            page = 0;
+          }
         });
         $("modal").close();
       } catch {
@@ -3321,7 +3335,7 @@ SOFTWARE.
     $("copy").onclick = () => copy($("raw").value);
     $("prompt").onclick = () =>
       copy(
-        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。fieldがstgyのページはY範囲75～525、rawはゲーム属性で保持し、テキスト変更はraw.textに反映してください。全ページ・全項目の形式を保ち、JSONだけ返してください。\n" +
+        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。fieldがstgyのページはY範囲75～525、rawはゲーム属性で保持し、テキスト変更はraw.textに反映してください。この1ページの全項目の形式を保ち、JSONだけ返してください。\n" +
           $("raw").value,
       );
     render();
