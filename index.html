@@ -311,7 +311,7 @@
       </div>
       <button id="preview">FF14用に複製</button>
       <p id="note">
-        FF14形式（試用版）・アイコンは簡略表示、未対応の種類は番号で表示します。背景・サイズ・角度は目安です。
+        FF14形式（試用版）・アイコンは簡略図、ジョブは略称で表示します。実際の見た目はゲーム内でご確認ください。
       </p>
       <p id="hint"></p>
     </section>
@@ -902,7 +902,7 @@ SOFTWARE.
       }
       function normalizeLineEndPoint(endPoint1, endPoint2) {
         // Preserve overhang and avoid division by zero for axis-aligned lines.
-        return [endPoint1, endPoint2].map(({x, y}) => ({
+        return [endPoint1, endPoint2].map(({ x, y }) => ({
           x: clampInt(x, -sceneWidth, sceneWidth),
           y: clampInt(y, -sceneHeight, sceneHeight),
         }));
@@ -1268,7 +1268,8 @@ SOFTWARE.
                 // 图形角度区段
                 case 6:
                   scene.objects.forEach((object2) => {
-                    let rotation = object2.type === 12 ? (object2.lineAngle ?? 0) : 0;
+                    let rotation =
+                      object2.type === 12 ? (object2.lineAngle ?? 0) : 0;
                     if (
                       object2.type !== 100 /* Text */ &&
                       object2.type !== 12 /* Line */ &&
@@ -1658,8 +1659,7 @@ SOFTWARE.
                       object2.type !== 12 /* Line */ &&
                       object2.type !== 9 /* MechanicCircleAoE */
                     ) {
-                      object2.rotation +=
-                        signedCoord(rotation);
+                      object2.rotation += signedCoord(rotation);
                       object2.rotation =
                         object2.rotation > 180
                           ? object2.rotation - 360
@@ -1715,7 +1715,10 @@ SOFTWARE.
                     switch (object2.type) {
                       case 12 /* Line */:
                         object2.endPointOffset.x =
-                          (signedCoord(param1) - sceneWidth / 2 - object2.position.x) / 2;
+                          (signedCoord(param1) -
+                            sceneWidth / 2 -
+                            object2.position.x) /
+                          2;
                         object2.position.x += object2.endPointOffset.x;
                         break;
                       case 11 /* Rectangle */:
@@ -1742,7 +1745,10 @@ SOFTWARE.
                     switch (object2.type) {
                       case 12 /* Line */:
                         object2.endPointOffset.y =
-                          (signedCoord(param2) - sceneHeight / 2 - object2.position.y) / 2;
+                          (signedCoord(param2) -
+                            sceneHeight / 2 -
+                            object2.position.y) /
+                          2;
                         object2.position.y += object2.endPointOffset.y;
                         break;
                       case 11 /* Rectangle */:
@@ -1992,8 +1998,8 @@ SOFTWARE.
       return {
         ...o.raw,
         position: {
-          x: Math.round((o.x - 300) / scale * 2) / 2,
-          y: Math.round((o.y - 300) / scale * 2) / 2,
+          x: Math.round(((o.x - 300) / scale) * 2) / 2,
+          y: Math.round(((o.y - 300) / scale) * 2) / 2,
         },
       };
     }
@@ -2100,15 +2106,293 @@ SOFTWARE.
         const fresh = ST.createObject(v.type);
         for (const k of Object.keys(fresh))
           if (k !== "position" && k !== "id") fresh[k] = v[k];
-        if (v.type === 12 && Number.isInteger(v.lineAngle) && v.lineAngle >= 0 && v.lineAngle <= 65535)
+        if (
+          v.type === 12 &&
+          Number.isInteger(v.lineAngle) &&
+          v.lineAngle >= 0 &&
+          v.lineAngle <= 65535
+        )
           fresh.lineAngle = v.lineAngle;
         fresh.position = unwrap(o).position;
         return wrap(fresh);
       });
       return p;
     }
+    const iconTitles = {
+      13: "視線",
+      14: "頭割り",
+      15: "直線頭割り",
+      16: "距離減衰",
+      106: "連続頭割り",
+      107: "対象距離減衰",
+      108: "強攻撃",
+      109: "全方向ノックバック",
+      110: "直線ノックバック",
+      111: "塔",
+      112: "ターゲット",
+      113: "バフ",
+      114: "デバフ",
+      118: "近接DPS",
+      119: "遠隔DPS",
+      120: "遠隔物理",
+      121: "遠隔魔法",
+      122: "ピュアヒーラー",
+      123: "バリアヒーラー",
+      126: "追尾範囲",
+      135: "ペア ○",
+      136: "ペア ×",
+      137: "ペア □",
+      138: "ペア △",
+      139: "時計回り",
+      140: "反時計回り",
+    };
+    function boardIcon(v) {
+      const t = v.type,
+        id = ST.StrategyBoardObjectType[t] || "",
+        gold = "#ffbe4c",
+        white = "#fffaf1",
+        ink = "#121327",
+        orange = "#fd6b10";
+      const path = (d, f = "none", s = white, w = 3) =>
+        `<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="round"/>`;
+      const disc = (r, f, s = "none", w = 1) =>
+        `<circle r="${r}" fill="${f}" stroke="${s}" stroke-width="${w}"/>`;
+      const txt = (str, size, c = white, x = 0, y = size * 0.35) =>
+        `<text x="${x}" y="${y}" fill="${c}" stroke="#141522" stroke-width="2" paint-order="stroke" font-family="sans-serif" font-size="${size}">${esc(str)}</text>`;
+      const rot = (d, h) => `<g transform="rotate(${d})">${h}</g>`;
+      const repeat = (n, h) =>
+        Array.from({ length: n }, (_, i) => rot((360 * i) / n, h)).join("");
+      const chevron = (y, out = 1) => {
+        const d = `M-4 ${y + out * 2}l4 ${-out * 3} 4 ${out * 3}`;
+        return path(d, "none", orange, 3.6) + path(d, "none", white, 1.3);
+      };
+      const stamp = (h, size = 480) =>
+        `<g transform="scale(${(size * scale * v.size) / 4000})"><rect x="-20" y="-20" width="40" height="40" fill="transparent"/>${h}</g>`;
+      if (t === 13)
+        return stamp(
+          repeat(16, path("M-1 -6L0 -19 1 -6Z", "#ed207b88", "none")) +
+            path("M-14 0Q0-13 14 0Q0 13-14 0Z", "#430729", "#ff246d", 1.6) +
+            disc(4, "#ff4b4b") +
+            disc(2.8, white),
+          1280,
+        );
+      if (t === 109)
+        return stamp(
+          repeat(10, chevron(-16) + chevron(-12)) + repeat(8, chevron(-7)),
+          2560,
+        );
+      if (t === 113 || t === 114) {
+        const up = t === 113;
+        return stamp(
+          rot(
+            up ? 0 : 180,
+            path(
+              "M-15 16V-10L0-18 15-10V16Z",
+              up ? "#447ea1" : "#a7342a",
+              ink,
+              2,
+            ) + path("M-13 -8L0 -15 13 -8", "#ffffff38", "#ffffff99", 1),
+          ) +
+            (up
+              ? disc(4, ink) +
+                path(
+                  "M-5 16V6L-12 1 -9-8 -6-6 -7 0 -3 3H3L7 0 6-6 9-8 12 1 5 6V16",
+                  ink,
+                  "#75e9ff",
+                  1,
+                )
+              : txt("↓", 26)),
+          320,
+        );
+      }
+      if (t === 94)
+        return stamp(
+          path(
+            "M-15 0L0-18 15 0 10 4 3-4V12H-3V-4L-10 4Z M-3 14H3V18H-3Z",
+            white,
+            "#a66920",
+            0.75,
+          ),
+        );
+      if (t >= 79 && t <= 86) {
+        const n = (t - 79) % 4,
+          c = ["#ff375c", "#ffdc45", "#48acff", "#bc73ff"][n];
+        const d = [
+          "M0-11V11",
+          "M-4-11V11M4-11V11",
+          "M-7-11V11M0-11V11M7-11V11",
+          "M-10-11V11M-4-11L3 11 11-11",
+        ][n];
+        return stamp(
+          t < 83
+            ? txt("ABCD"[n], 27, c)
+            : path(d, "none", c, 5) + path(d, "none", white, 2.4),
+        );
+      }
+      if (
+        (t >= 135 && t <= 138) ||
+        (t >= 75 && t <= 78) ||
+        (t >= 87 && t <= 90)
+      ) {
+        const i =
+          t >= 135
+            ? t - 135
+            : t >= 87
+              ? [0, 1, 3, 2][t - 87]
+              : [2, 0, 1, 3][t - 75];
+        const c = ["#e24d63", "#349fd9", "#b557e7", "#36d4b2"][i],
+          d = [
+            "M0-12A12 12 0 1 1 -.1-12",
+            "M-11-11L11 11M11-11L-11 11",
+            "M-11-11H11V11H-11Z",
+            "M0-13L13 10H-13Z",
+          ][i];
+        return stamp(
+          path(d, "none", c, 8) +
+            path(d, "none", white, 5) +
+            path(d, "none", c, 3),
+        );
+      }
+      if (t === 111 || (t >= 127 && t <= 130))
+        return stamp(
+          disc(18, "#f37b1738", orange) +
+            disc(12, "#f7952133") +
+            disc(6, white, gold, 2) +
+            (t === 111 ? "" : txt(String(t - 126), 12)),
+          640,
+        );
+      if ([14, 106, 126, 15, 110].includes(t)) {
+        const h =
+          t === 110
+            ? chevron(-10) + chevron(0) + chevron(10)
+            : t === 15
+              ? repeat(2, rot(90, chevron(-14, -1) + chevron(-10, -1)))
+              : repeat(4, chevron(-16, -1) + chevron(-12, -1));
+        const count = (n) =>
+            Number.isInteger(n) ? Math.max(1, Math.min(10, n)) : 1,
+          nx = t === 110 ? count(v.displayCount?.horizontal) : 1,
+          ny =
+            t === 110
+              ? count(v.displayCount?.vertical)
+              : t === 15
+                ? count(v.displayCount)
+                : 1;
+        let out = "";
+        for (let i = 0; i < nx; i++)
+          for (let j = 0; j < ny; j++)
+            out += `<g transform="translate(${(i - (nx - 1) / 2) * 40} ${(j - (ny - 1) / 2) * 40})">${h}</g>`;
+        return stamp(
+          (t === 126 ? disc(17, "#ed506055", white) : "") +
+            out +
+            (t === 106 ? disc(8, "none", gold) : "") +
+            ([14, 106, 126].includes(t)
+              ? chevron(-3, -1) + chevron(1, -1)
+              : ""),
+          t === 110 ? 2560 : 1280,
+        );
+      }
+      if (t === 16 || t === 107 || t === 108)
+        return stamp(
+          disc(
+            17,
+            t === 108 ? "#ff224440" : "#ffaa3320",
+            t === 108 ? "#ff2233" : gold,
+          ) +
+            repeat(4, chevron(-11, -1)) +
+            disc(4, t === 108 ? "red" : gold),
+          t === 16 ? 2560 : t === 107 ? 1280 : 640,
+        );
+      if (id.startsWith("Role") || id.startsWith("ClassJob")) {
+        const job = id.replace("ClassJob", ""),
+          tank = t <= 49 || /^(PLD|WAR|DRK|GNB|GLA|MRD)$/.test(job),
+          heal =
+            (t >= 50 && t <= 52) ||
+            [122, 123].includes(t) ||
+            /^(WHM|SCH|AST|SGE|CNJ)$/.test(job);
+        const bg = id.startsWith("ClassJob")
+          ? /^(PLD|WAR|DRK|GNB|GLA|MRD)$/.test(job)
+            ? "#334c98"
+            : heal
+              ? "#227456"
+              : "#813334"
+          : tank
+            ? "#334c98"
+            : heal
+              ? "#227456"
+              : "#813334";
+        const badge = `<rect x="-18" y="-18" width="36" height="36" rx="6" fill="${bg}" stroke="#dfc38b" stroke-width="2"/>`;
+        const n = roleIds.indexOf(t);
+        const sign = tank
+          ? path("M0-12L11-8Q11 4 0 12Q-11 4-11-8Z", "#678edd", white, 2.5)
+          : heal
+            ? path("M-3-11H3V-3H11V3H3V11H-3V3H-11V-3H-3Z", white, white, 1)
+            : path(
+                "M-9 11L-5 4 -8 1 -6-1 -3 1 6-10 12-12 10-5 0 4 2 7 0 9 -3 6Z",
+                white,
+                white,
+                1,
+              );
+        return stamp(
+          badge +
+            (id.startsWith("ClassJob")
+              ? txt(job, 13)
+              : t === 118
+                ? path(
+                    "M-12-6L-5-12 4-9 10 1 4 8 -7 5Z M6 10L12 3 15 8 10 14Z",
+                    "#ffe6c2",
+                    white,
+                    1,
+                  )
+                : iconTitles[t]
+                  ? txt(
+                      { 119: "遠", 120: "物", 121: "魔", 122: "PH", 123: "BH" }[
+                        t
+                      ],
+                      16,
+                    )
+                  : sign +
+                    (n >= 0 ? txt("12121234"[n], 18, white, 11, 17) : "")),
+          320,
+        );
+      }
+      if ([60, 62, 64].includes(t))
+        return stamp(
+          path("M-15-13L0-9 15-13 12 3 0 15 -12 3Z", "#652337", "#fc967b", 2) +
+            path("M-8-5L-2-1 -7 0Z M8-5L2-1 7 0Z", white, "none") +
+            txt(["S", "M", "L"][(t - 60) / 2], 10, white, 0, 10),
+          640,
+        );
+      if (t === 139 || t === 140 || t === 103)
+        return stamp(rot(0, txt(t === 140 ? "↺" : "↻", 34)));
+      if (t === 112 || (t >= 131 && t <= 134))
+        return stamp(
+          disc(
+            13,
+            "none",
+            ["#ff5252", "#579bff", "#c868ff", "#6ae791"][t - 131] || orange,
+            3,
+          ) + repeat(4, path("M0-18V-8", "none", white, 2)),
+          t === 112 ? 640 : 480,
+        );
+      if (id.startsWith("Sign"))
+        return stamp(disc(14, ink, gold) + txt(id.slice(-1), 20));
+      if (id.startsWith("Field"))
+        return stamp(
+          id.endsWith("Circle")
+            ? disc(19, "#586476", white)
+            : path("M-19-19H19V19H-19Z", "#586476", white, 1),
+          2560,
+        );
+      return stamp(txt("?", 17));
+    }
+
     function nativeName(o) {
-      return o.label || names[o.kind] || ST.StrategyBoardObjectType[o.raw.type];
+      return (
+        o.label ||
+        iconTitles[o.raw.type] ||
+        names[o.kind] ||
+        ST.StrategyBoardObjectType[o.raw.type]
+      );
     }
     function nativeDiagram(clean) {
       const p = current(),
@@ -2220,18 +2504,7 @@ SOFTWARE.
                 (inner ? arc(inner, true) : "") +
                 'Z" fill="#ff963c" stroke="#ffca7b"/>';
             } else {
-              const m = make(o.kind, o.label, 0, 0);
-              m.size = Math.max(
-                3,
-                (s / 100) *
-                  ({ boss: 40, arrow: 65, tower: 32, stack: 42 }[o.kind] || 18),
-              );
-              if (o.kind === "symbol")
-                h =
-                  '<circle r="15" fill="#465968"/><text y="4" font-size="12" fill="white">' +
-                  t +
-                  "</text>";
-              else h = figure(m, i, true);
+              h = boardIcon(v);
             }
             return (
               '<g data-i="' +
