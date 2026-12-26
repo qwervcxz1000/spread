@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="ja">
+  <meta name="robots" content="noindex" />
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  /><title>散開図エディタ｜Weld Labo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #eef3f6;
+      color: #193449;
+      font:
+        14px/1.55 system-ui,
+        sans-serif;
+    }
+    header {
+      background: #17334a;
+      color: white;
+    }
+    nav,
+    main {
+      max-width: 1190px;
+      margin: auto;
+      padding: 12px 16px;
+    }
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    nav {
+      gap: 13px;
+    }
+    strong {
+      font-size: 18px;
+    }
+    small {
+      letter-spacing: 2px;
+      color: #95dcd6;
+    }
+    .push {
+      margin-right: auto;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      border: 1px solid #c2d1da;
+      border-radius: 6px;
+      background: white;
+      color: inherit;
+      padding: 6px 9px;
+      min-width: 0;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 550;
+    }
+    button:hover {
+      filter: brightness(0.94);
+      border-color: #168781;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    nav button {
+      background: #284860;
+      border-color: #557185;
+    }
+    .accent,
+    .active {
+      background: #087975;
+      color: white;
+      border-color: #087975;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 225px 1fr 240px;
+      gap: 14px;
+      align-items: start;
+    }
+    section,
+    aside {
+      background: white;
+      border: 1px solid #d4dfe6;
+      border-radius: 10px;
+      padding: 14px;
+      min-width: 0;
+    }
+    h2 {
+      font-size: 14px;
+      margin: 0 0 10px;
+    }
+    hr {
+      border: 0;
+      border-top: 1px solid #dfe8ed;
+      margin: 15px 0;
+    }
+    p {
+      font-size: 13px;
+      color: #546e80;
+      margin: 8px 0;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+    }
+    .two {
+      grid-template-columns: 1fr 1fr;
+    }
+    .grid button {
+      padding: 7px 2px;
+    }
+    .grid i {
+      display: block;
+      color: #b55824;
+      font: 22px system-ui;
+    }
+    #art {
+      background: #102338;
+      border-radius: 8px;
+      overflow: hidden;
+      margin: 10px auto;
+      max-width: min(100%, max(470px, 75vh));
+      touch-action: none;
+      user-select: none;
+    }
+    svg {
+      display: block;
+      width: 100%;
+    }
+    g[data-i] {
+      cursor: grab;
+    }
+    #name {
+      flex: 1;
+      width: 100px;
+      font-weight: bold;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    label input[type="number"] {
+      width: 66px;
+    }
+    #props label {
+      justify-content: space-between;
+      margin: 7px 0;
+    }
+    #props input {
+      width: 125px;
+    }
+    input[type="color"] {
+      height: 34px;
+      padding: 2px;
+    }
+    aside > button {
+      width: 100%;
+      margin: 3px 0;
+    }
+    #tabs {
+      margin-bottom: 8px;
+    }
+    #hint {
+      color: #08736c;
+      font-weight: bold;
+    }
+    dialog {
+      border: none;
+      border-radius: 12px;
+      width: min(620px, 95%);
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #10233899;
+    }
+    textarea {
+      width: 100%;
+      height: 38vh;
+      font: 13px monospace;
+    }
+    #error {
+      color: #b03528;
+    }
+    #status {
+      font-size: 12px;
+      color: #b8e3dc;
+    }
+    @media (max-width: 960px) {
+      main {
+        grid-template-columns: 180px 1fr;
+      }
+      aside:last-child {
+        grid-column: 1/-1;
+      }
+      #props {
+        max-width: 320px;
+      }
+    }
+    @media (max-width: 680px) {
+      main {
+        display: flex;
+        flex-direction: column;
+        padding: 6px;
+        gap: 6px;
+      }
+      aside,
+      section {
+        width: 100%;
+        padding: 9px;
+      }
+      section {
+        order: -1;
+      }
+      button {
+        font-size: 13px;
+      }
+      nav {
+        gap: 5px;
+        padding: 8px;
+      }
+      small {
+        display: none;
+      }
+      #palette {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      #palette hr {
+        display: none;
+      }
+      #palette > div:last-child {
+        grid-column: 1/-1;
+      }
+      #shapes {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+  </style>
+  <header>
+    <nav>
+      <small>WELD LABO</small><strong class="push">散開図エディタ</strong
+      ><span id="status"></span><button id="undo">↶ 戻す</button
+      ><button id="redo">↷ 進む</button><button id="json">JSON・AI清書</button
+      ><button class="accent" id="png">PNG保存</button>
+    </nav>
+  </header>
+  <main>
+    <aside>
+      <div id="palette">
+        <div>
+          <h2>パーティ</h2>
+          <div class="grid" id="roles"></div>
+        </div>
+        <hr />
+        <div>
+          <h2>マーカー</h2>
+          <div class="grid" id="marks"></div>
+        </div>
+        <hr />
+        <div>
+          <h2>ギミック・注釈</h2>
+          <div class="grid two" id="shapes"></div>
+        </div>
+      </div>
+      <hr />
+      <button id="sample">8人散開を追加</button>
+      <p>
+        パーツを選んで盤面を押すと配置。配置済みのロールやマーカーは移動します。
+      </p>
+    </aside>
+    <section>
+      <div class="row" id="tabs"></div>
+      <div class="row">
+        <input id="name" maxlength="40" aria-label="ページ名" /><button
+          id="dup"
+        >
+          複製</button
+        ><button id="add">＋ 白紙</button><button id="remove">削除</button>
+      </div>
+      <div id="art"></div>
+      <div class="row">
+        <select id="field" aria-label="フィールド">
+          <option value="circle">円形</option>
+          <option value="square">四角形</option></select
+        ><label><input type="checkbox" id="grid" checked />グリッド</label
+        ><label><input type="checkbox" id="snap" checked />吸着</label
+        ><button id="cancel">選択解除</button>
+      </div>
+      <p id="hint"></p>
+    </section>
+    <aside>
+      <h2>選択中のパーツ</h2>
+      <select id="list" style="width: 100%" aria-label="パーツ一覧"></select>
+      <div id="props"></div>
+      <div class="row">
+        <button id="center">中央へ</button><button id="del">削除</button>
+      </div>
+      <hr />
+      <h2>配置を整える</h2>
+      <button id="align">8人を等間隔に整列</button>
+      <p>MTの方角を基準に時計回りの並び順を保ち、平均半径で整えます。</p>
+      <hr />
+      <h2>保存・共有</h2>
+      <button id="save">全ページをJSON保存</button
+      ><button id="open">JSONを読み込む</button
+      ><input type="file" id="file" accept=".json" hidden /><button id="svg">
+        現在の図をSVG保存</button
+      ><label><input type="checkbox" id="transparent" />背景透過</label>
+      <p>このブラウザに自動保存します。大切な図はJSONでも保存してください。</p>
+    </aside>
+  </main>
+  <dialog id="modal">
+    <div class="row">
+      <strong class="push">JSON・AI清書</strong
+      ><button id="close">閉じる</button>
+    </div>
+    <p>
+      依頼文と図をコピーしてチャットに貼り付け、返ってきたJSONで下の内容を置き換えてください。自動送信はありません。
+    </p>
+    <textarea id="raw" aria-label="図のJSON"></textarea>
+    <p id="error"></p>
+    <div class="row">
+      <button id="prompt">依頼文＋図をコピー</button
+      ><button id="copy">JSONのみコピー</button
+      ><button id="apply" class="accent">図に反映</button>
+    </div>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      roles = ["MT", "ST", "H1", "H2", "D1", "D2", "D3", "D4"],
+      marks = [..."ABCD1234"];
+    const names = {
+      role: "ロール",
+      mark: "マーカー",
+      boss: "ボス",
+      circle: "円範囲",
+      fan: "扇範囲",
+      rect: "直線範囲",
+      ring: "ドーナツ",
+      tower: "塔",
+      stack: "頭割り",
+      arrow: "移動矢印",
+      line: "線",
+      text: "テキスト",
+    };
+    const colors = ["#e74c66", "#f5c644", "#59bfff", "#bf82ff"],
+      rad = (a) => (a * Math.PI) / 180,
+      limit = (v, a, b) => Math.max(a, Math.min(b, v)),
+      esc = (s) =>
+        s
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;");
+    function make(kind, label = "", x = 300, y = 300) {
+      const color =
+        kind === "role"
+          ? ["#2866c7", "#169264", "#ce4257"][
+              Math.min(2, roles.indexOf(label) >> 1)
+            ]
+          : kind === "mark"
+            ? colors[marks.indexOf(label) % 4]
+            : {
+                boss: "#cd5367",
+                tower: "#65ddda",
+                stack: "#ffe687",
+                arrow: "#ffe687",
+                line: "#ffffff",
+                text: "#ffffff",
+              }[kind] || "#ff9052";
+      return {
+        kind,
+        label,
+        x,
+        y,
+        color,
+        size:
+          {
+            role: 22,
+            mark: 17,
+            boss: 51,
+            text: 20,
+            tower: 32,
+            stack: 42,
+            arrow: 110,
+            line: 110,
+          }[kind] || 95,
+        angle: 0,
+      };
+    }
+    function sample() {
+      const items = [make("boss")];
+      ["MT", "D4", "H2", "D2", "ST", "D1", "H1", "D3"].forEach((r, i) => {
+        const a = rad(i * 45),
+          at = (k, l, d) =>
+            items.push(
+              make(
+                k,
+                l,
+                300 + Math.round(d * Math.sin(a)),
+                300 - Math.round(d * Math.cos(a)),
+              ),
+            );
+        at("mark", "A1B2C3D4"[i], 248);
+        at("role", r, 170);
+      });
+      return { name: "基本散開", field: "circle", items };
+    }
+    let pages = [sample()],
+      page = 0,
+      sel = -1,
+      tool = null,
+      drag = null,
+      undo = [],
+      redo = [];
+    const key = "weld-spread-1",
+      current = () => pages[page],
+      items = () => current().items,
+      selected = () => items()[sel],
+      pack = () => JSON.stringify({ version: 1, pages });
+    function parse(str) {
+      if (str.length > 2000000) throw Error();
+      const d = JSON.parse(str),
+        num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b;
+      if (
+        d.version !== 1 ||
+        !Array.isArray(d.pages) ||
+        !num(d.pages.length, 1, 40)
+      )
+        throw Error();
+      for (const p of d.pages) {
+        if (
+          typeof p.name !== "string" ||
+          p.name.length > 40 ||
+          !["circle", "square"].includes(p.field) ||
+          !Array.isArray(p.items) ||
+          p.items.length > 150
+        )
+          throw Error();
+        for (const o of p.items)
+          if (
+            !Object.hasOwn(names, o.kind) ||
+            typeof o.kind !== "string" ||
+            typeof o.label !== "string" ||
+            o.label.length > 50 ||
+            typeof o.color !== "string" ||
+            !/^#[a-f0-9]{6}$/i.test(o.color) ||
+            !num(o.x, 0, 600) ||
+            !num(o.y, 0, 600) ||
+            !num(o.size, 5, 600) ||
+            !num(o.angle, -360, 360)
+          )
+            throw Error();
+      }
+      return d.pages;
+    }
+    try {
+      pages = parse(localStorage.getItem(key) || "");
+    } catch {}
+    const snapshot = () => JSON.stringify([pages, page, sel]);
+    function save() {
+      try {
+        localStorage.setItem(key, pack());
+        $("status").textContent = "保存済み";
+      } catch {
+        $("status").textContent = "JSON保存を推奨";
+      }
+    }
+    function record(old) {
+      if (old !== snapshot()) {
+        undo.push(old);
+        if (undo.length > 60) undo.shift();
+        redo = [];
+        save();
+      }
+      render();
+    }
+    function change(fn) {
+      const old = snapshot();
+      fn();
+      record(old);
+    }
+    function reset() {
+      sel = -1;
+      tool = null;
+      drag = null;
+    }
+    function back(a, b) {
+      if (!a.length) return;
+      b.push(snapshot());
+      reset();
+      [pages, page, sel] = JSON.parse(a.pop());
+      save();
+      render();
+    }
+    $("undo").onclick = () => back(undo, redo);
+    $("redo").onclick = () => back(redo, undo);
+    function figure(o, i, clean) {
+      const { kind: k, label: l, x, y, color: c, size: r, angle: a } = o;
+      const circle = (s, fill = "none", stroke = c, w = 2) =>
+        '<circle r="' +
+        s +
+        '" fill="' +
+        fill +
+        '" stroke="' +
+        stroke +
+        '" stroke-width="' +
+        w +
+        '"/>';
+      const text = (t, s, f = "white") =>
+        '<text y="' +
+        s * 0.35 +
+        '" fill="' +
+        f +
+        '" stroke="#102338" stroke-width="' +
+        s * 0.12 +
+        '" paint-order="stroke" font-size="' +
+        s +
+        '">' +
+        esc(t) +
+        "</text>";
+      const path = (d, f = c) =>
+        '<path d="' +
+        d +
+        '" fill="' +
+        f +
+        '" stroke="' +
+        c +
+        '" stroke-width="2" stroke-linejoin="round"/>';
+      let h = "";
+      if (k === "role") h = circle(r, c, "#dcefff") + text(l, r * 0.81);
+      if (k === "mark")
+        h =
+          '<rect x="-' +
+          r +
+          '" y="-' +
+          r +
+          '" width="' +
+          2 * r +
+          '" height="' +
+          2 * r +
+          '" rx="4" fill="#142940" stroke="' +
+          c +
+          '" stroke-width="2"/>' +
+          text(l, r * 1.3, c);
+      if (k === "boss")
+        h =
+          circle(r, "#372c40", c, 4) +
+          circle(r * 0.83) +
+          path("M-12 " + (-r + 2) + "l12 -17 12 17Z") +
+          text("BOSS", r * 0.39);
+      if (k === "circle") h = circle(r, c + "55");
+      if (k === "tower")
+        h = circle(r, c + "40") + circle(0.8 * r) + text("塔", r * 0.8);
+      if (k === "ring")
+        h =
+          circle(r * 0.75, "none", c + "70", r * 0.5) +
+          circle(r) +
+          circle(r * 0.5);
+      if (k === "fan") {
+        const v = r / Math.SQRT2;
+        h = path(
+          "M0 0 L-" +
+            v +
+            " -" +
+            v +
+            " A" +
+            r +
+            " " +
+            r +
+            " 0 0 1 " +
+            v +
+            " -" +
+            v +
+            "Z",
+          c + "55",
+        );
+      }
+      if (k === "rect")
+        h = path(
+          "M-" + r / 5 + " 0v-" + r + "h" + r * 0.4 + "v" + r + "Z",
+          c + "55",
+        );
+      if (k === "stack")
+        h =
+          circle(r, c + "44") +
+          [0, 90, 180, 270]
+            .map(
+              (t) =>
+                '<g transform="rotate(' +
+                t +
+                ')">' +
+                path("M-6 -" + r + "h12l-6 12Z") +
+                "</g>",
+            )
+            .join("");
+      if (k === "arrow" || k === "line")
+        h =
+          '<path d="M0 0V-' +
+          r +
+          '" stroke="transparent" stroke-width="20"/><path d="M0 0V-' +
+          r +
+          '" stroke="' +
+          c +
+          '" stroke-width="5" stroke-linecap="round"/>' +
+          (k === "arrow" ? path("M0 -" + r + "l-9 15h18Z") : "");
+      if (k === "text") h = text(l, r, c);
+      return (
+        '<g data-i="' +
+        i +
+        '" transform="translate(' +
+        x +
+        " " +
+        y +
+        ") rotate(" +
+        a +
+        ')">' +
+        h +
+        (!clean && i === sel
+          ? '<circle r="' +
+            (["arrow", "line", "fan", "rect", "text"].includes(k)
+              ? 10
+              : r + 6) +
+            '" stroke="#fff" stroke-dasharray="4 4" stroke-width="2" fill="none" pointer-events="none"/>'
+          : "") +
+        "</g>"
+      );
+    }
+    function diagram(clean = false) {
+      const square = current().field === "square",
+        edge = square
+          ? '<rect x="22" y="22" width="556" height="556" rx="5"/>'
+          : '<circle cx="300" cy="300" r="278"/>';
+      const transparent = clean && $("transparent").checked;
+      const z = (o) =>
+        ({ mark: 1, boss: 2, line: 3, arrow: 3, role: 4, text: 5 })[o.kind] ||
+        0;
+      return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" style="height:auto" font-family="sans-serif" font-weight="bold" text-anchor="middle">' +
+        (transparent ? "" : '<rect width="600" height="600" fill="#102338"/>') +
+        '<defs><clipPath id="edge">' +
+        edge +
+        '</clipPath><pattern id="mesh" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#7295aa" opacity=".32"/></pattern></defs><g stroke="#7ea4b6" stroke-width="2" fill="' +
+        (transparent ? "none" : "#19374d") +
+        '">' +
+        edge +
+        "</g>" +
+        ($("grid").checked
+          ? '<g clip-path="url(#edge)"><rect width="600" height="600" fill="url(#mesh)"/><path d="M0 300H600M300 0V600M0 0L600 600M600 0L0 600" stroke="#8fb2c4" opacity=".48" stroke-dasharray="5 5"/><g fill="none" stroke="#84a9bb" opacity=".4"><circle cx="300" cy="300" r="90"/><circle cx="300" cy="300" r="180"/></g></g>'
+          : "") +
+        '<text x="300" y="17" fill="#97c5d5" font-size="15">N</text>' +
+        items()
+          .map((o, i) => ({ o, i }))
+          .sort((a, b) => z(a.o) - z(b.o))
+          .map(({ o, i }) => figure(o, i, clean))
+          .join("") +
+        "</svg>"
+      );
+    }
+    const paint = () => ($("art").innerHTML = diagram());
+    function button(id, html, fn) {
+      const b = document.createElement("button");
+      b.innerHTML = html;
+      b.onclick = fn;
+      $(id).append(b);
+      return b;
+    }
+    function part(id, k, l, html) {
+      const b = button(id, html, () => {
+        const same = tool?.b === b;
+        reset();
+        if (!same) tool = { b, k, l };
+        render();
+      });
+      if (l) {
+        b.style.background = make(k, l).color;
+        b.style.color = k === "mark" ? "#102338" : "white";
+      }
+    }
+    roles.forEach((l) => part("roles", "role", l, l));
+    marks.forEach((l) => part("marks", "mark", l, l));
+    Object.keys(names)
+      .slice(2)
+      .forEach((k, i) =>
+        part(
+          "shapes",
+          k,
+          "",
+          "<i>" +
+            ["◉", "●", "◔", "▮", "◎", "⦿", "⊕", "➜", "╱", "T"][i] +
+            "</i>" +
+            names[k],
+        ),
+      );
+    function render() {
+      paint();
+      $("undo").disabled = !undo.length;
+      $("redo").disabled = !redo.length;
+      $("name").value = current().name;
+      $("field").value = current().field;
+      $("remove").disabled = pages.length === 1;
+      $("tabs").replaceChildren();
+      pages.forEach(
+        (p, i) =>
+          (button("tabs", i + 1, () => {
+            reset();
+            page = i;
+            render();
+          }).className = i === page ? "active" : ""),
+      );
+      document
+        .querySelectorAll("#palette button")
+        .forEach(
+          (b) => (b.style.outline = b === tool?.b ? "3px solid #1ac0ab" : ""),
+        );
+      const o = selected();
+      $("hint").textContent = tool
+        ? (tool.l || names[tool.k]) + " の配置先を押してください"
+        : o
+          ? "ドラッグで移動 ／ 矢印キーで微調整 ／ Deleteで削除"
+          : "パーツをドラッグして移動。重なったパーツは一覧から選べます。";
+      $("list").replaceChildren(new Option("選択してください", -1));
+      items().forEach((v, i) =>
+        $("list").add(new Option(i + 1 + "　" + (v.label || names[v.kind]), i)),
+      );
+      $("list").value = sel;
+      $("props").replaceChildren();
+      $("del").disabled = $("center").disabled = !o;
+      if (!o) return;
+      for (const [k, title] of Object.entries({
+        label: "文字",
+        x: "X",
+        y: "Y",
+        size: "サイズ",
+        angle: "角度 °",
+        color: "色",
+      })) {
+        if (k === "label" && o.kind !== "text") continue;
+        const l = document.createElement("label"),
+          el = document.createElement("input");
+        l.textContent = title;
+        el.type = k === "color" ? "color" : k === "label" ? "text" : "number";
+        el.value = o[k];
+        el.maxLength = 50;
+        el.onchange = () =>
+          change(
+            () =>
+              (o[k] =
+                el.type === "number"
+                  ? limit(
+                      +el.value,
+                      k === "angle" ? -360 : k === "size" ? 5 : 0,
+                      k === "angle" ? 360 : 600,
+                    )
+                  : el.value),
+          );
+        l.append(el);
+        $("props").append(l);
+      }
+    }
+    $("list").onchange = (e) => {
+      reset();
+      sel = +e.target.value;
+      render();
+    };
+    $("cancel").onclick = () => {
+      reset();
+      render();
+    };
+    $("grid").onchange = paint;
+    $("field").onchange = (e) =>
+      change(() => (current().field = e.target.value));
+    $("name").onchange = (e) => change(() => (current().name = e.target.value));
+    $("center").onclick = () =>
+      change(() => (selected().x = selected().y = 300));
+    $("del").onclick = () =>
+      change(() => {
+        items().splice(sel, 1);
+        reset();
+      });
+    function insert(p) {
+      if (pages.length >= 40) return alert("40ページまでです");
+      change(() => {
+        reset();
+        pages.splice(++page, 0, p);
+      });
+    }
+    $("sample").onclick = () => insert(sample());
+    $("dup").onclick = () => insert(structuredClone(current()));
+    $("add").onclick = () =>
+      insert({ name: "新しい散開図", field: current().field, items: [] });
+    $("remove").onclick = () =>
+      change(() => {
+        reset();
+        pages.splice(page, 1);
+        page = Math.max(0, page - 1);
+      });
+    $("align").onclick = () => {
+      const a = items().filter((o) => o.kind === "role"),
+        angle = (o) => Math.atan2(o.y - 300, o.x - 300);
+      if (a.length !== 8 || !roles.every((r) => a.some((o) => o.label === r)))
+        return alert("8ロールを1人ずつ配置してください");
+      const start = angle(a.find((o) => o.label === "MT")),
+        dist = (o) => (angle(o) - start + Math.PI * 2) % (Math.PI * 2);
+      a.sort((x, y) => dist(x) - dist(y));
+      const r = limit(
+        a.reduce((s, o) => s + Math.hypot(o.x - 300, o.y - 300), 0) / 8,
+        60,
+        270,
+      );
+      change(() =>
+        a.forEach((o, i) => {
+          o.x = Math.round(300 + r * Math.cos(start + (i * Math.PI) / 4));
+          o.y = Math.round(300 + r * Math.sin(start + (i * Math.PI) / 4));
+        }),
+      );
+    };
+    function point(e) {
+      const r = $("art").getBoundingClientRect();
+      return [
+        ((e.clientX - r.left) * 600) / r.width,
+        ((e.clientY - r.top) * 600) / r.height,
+      ];
+    }
+    const coord = (v) =>
+      limit(
+        Math.round(v / ($("snap").checked ? 15 : 1)) *
+          ($("snap").checked ? 15 : 1),
+        0,
+        600,
+      );
+    $("art").onpointerdown = (e) => {
+      if (e.button || drag) return;
+      const [x, y] = point(e),
+        hit = e.target.closest("[data-i]");
+      if (tool) {
+        const { k, l } = tool;
+        const idx = l
+          ? items().findIndex((o) => o.kind === k && o.label === l)
+          : -1;
+        if (idx < 0 && items().length >= 150) return alert("150個までです");
+        change(() => {
+          sel =
+            idx < 0
+              ? items().push(make(k, l || (k === "text" ? "メモ" : ""))) - 1
+              : idx;
+          Object.assign(selected(), { x: coord(x), y: coord(y) });
+          tool = null;
+        });
+        return;
+      }
+      sel = hit ? +hit.dataset.i : -1;
+      if (hit) {
+        $("art").setPointerCapture(e.pointerId);
+        drag = {
+          id: e.pointerId,
+          x: x - selected().x,
+          y: y - selected().y,
+          old: snapshot(),
+        };
+      }
+      render();
+    };
+    $("art").onpointermove = (e) => {
+      if (e.pointerId !== drag?.id) return;
+      const [x, y] = point(e);
+      Object.assign(selected(), { x: coord(x - drag.x), y: coord(y - drag.y) });
+      paint();
+    };
+    $("art").onlostpointercapture = () => {
+      if (drag) {
+        const old = drag.old;
+        drag = null;
+        record(old);
+      }
+    };
+    document.onkeydown = (e) => {
+      if (
+        $("modal").open ||
+        drag ||
+        ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)
+      )
+        return;
+      if (e.key === "Escape") $("cancel").click();
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
+        e.preventDefault();
+        $(e.shiftKey ? "redo" : "undo").click();
+      }
+      if (!selected()) return;
+      if (e.key === "Delete") $("del").click();
+      if (e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        const k = ["ArrowLeft", "ArrowRight"].includes(e.key) ? "x" : "y";
+        change(
+          () =>
+            (selected()[k] = limit(
+              selected()[k] +
+                (["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 1) *
+                  (e.shiftKey ? 10 : 1),
+              0,
+              600,
+            )),
+        );
+      }
+    };
+    function download(blob, name) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    const vector = () =>
+      new Blob([diagram(true)], { type: "image/svg+xml;charset=utf-8" });
+    $("svg").onclick = () => download(vector(), current().name + ".svg");
+    $("png").onclick = () => {
+      const img = new Image(),
+        name = current().name;
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 1600;
+        c.getContext("2d").drawImage(img, 0, 0, 1600, 1600);
+        URL.revokeObjectURL(img.src);
+        c.toBlob((b) => download(b, name + ".png"));
+      };
+      img.onerror = () => alert("画像の生成に失敗しました");
+      img.src = URL.createObjectURL(vector());
+    };
+    $("save").onclick = () =>
+      download(new Blob([pack()], { type: "application/json" }), "散開図.json");
+    $("open").onclick = () => $("file").click();
+    function show(str) {
+      $("raw").value = str;
+      $("error").textContent = "";
+      $("modal").showModal();
+    }
+    $("file").onchange = async (e) => {
+      const f = e.target.files[0];
+      if (f) show(await f.text());
+      e.target.value = "";
+    };
+    $("json").onclick = () => show(pack());
+    $("close").onclick = () => $("modal").close();
+    $("apply").onclick = () => {
+      try {
+        const next = parse($("raw").value);
+        change(() => {
+          reset();
+          pages = next;
+          page = 0;
+        });
+        $("modal").close();
+      } catch {
+        $("error").textContent =
+          "形式を確認してください。JSONだけを貼り付けてください。現在の図は保持されます。";
+      }
+    };
+    async function copy(str) {
+      try {
+        await navigator.clipboard.writeText(str);
+        $("error").textContent = "コピーしました";
+      } catch {
+        $("raw").value = str;
+        $("raw").select();
+        $("error").textContent = "選択範囲をコピーしてください";
+      }
+    }
+    $("copy").onclick = () => copy($("raw").value);
+    $("prompt").onclick = () =>
+      copy(
+        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。全ページ・全項目の形式を保ち、JSONだけ返してください。\n" +
+          $("raw").value,
+      );
+    render();
+  </script>
+</html>
