@@ -896,46 +896,16 @@ SOFTWARE.
           clampInt(height / 10, 0, (sceneHeight * 2) / 10) * 10,
         );
       }
+      // Line endpoints can extend slightly beyond the board in game exports.
+      function signedCoord(value) {
+        return value >= 0x8000 ? value - 0x10000 : value;
+      }
       function normalizeLineEndPoint(endPoint1, endPoint2) {
-        const center = {
-          x: (endPoint1.x + endPoint2.x) / 2,
-          y: (endPoint1.y + endPoint2.y) / 2,
-        };
-        const slope = (endPoint2.y - endPoint1.y) / (endPoint2.x - endPoint1.x);
-        const topIntersectionX =
-          center.x + (-sceneHeight / 2 - center.y) / slope;
-        const bottomIntersectionX =
-          center.x + (sceneHeight / 2 - center.y) / slope;
-        const leftIntersectionY =
-          center.y + (-sceneWidth / 2 - center.x) * slope;
-        const rightIntersectionY =
-          center.y + (sceneWidth / 2 - center.x) * slope;
-        const xLowerBound = Math.max(
-          Math.min(topIntersectionX, bottomIntersectionX),
-          -sceneWidth / 2,
-        );
-        const xUpperBound = Math.min(
-          Math.max(topIntersectionX, bottomIntersectionX),
-          sceneWidth / 2,
-        );
-        const yLowerBound = Math.max(
-          Math.min(leftIntersectionY, rightIntersectionY),
-          -sceneHeight / 2,
-        );
-        const yUpperBound = Math.min(
-          Math.max(leftIntersectionY, rightIntersectionY),
-          sceneHeight / 2,
-        );
-        return [
-          {
-            x: clampInt(endPoint1.x, xLowerBound, xUpperBound),
-            y: clampInt(endPoint1.y, yLowerBound, yUpperBound),
-          },
-          {
-            x: clampInt(endPoint2.x, xLowerBound, xUpperBound),
-            y: clampInt(endPoint2.y, yLowerBound, yUpperBound),
-          },
-        ];
+        // Preserve overhang and avoid division by zero for axis-aligned lines.
+        return [endPoint1, endPoint2].map(({x, y}) => ({
+          x: clampInt(x, -sceneWidth, sceneWidth),
+          y: clampInt(y, -sceneHeight, sceneHeight),
+        }));
       }
       function normalizeLineWidth(lineWidth) {
         return Math.round(
@@ -1298,14 +1268,14 @@ SOFTWARE.
                 // 图形角度区段
                 case 6:
                   scene.objects.forEach((object2) => {
-                    let rotation = 0;
+                    let rotation = object2.type === 12 ? (object2.lineAngle ?? 0) : 0;
                     if (
                       object2.type !== 100 /* Text */ &&
                       object2.type !== 12 /* Line */ &&
                       object2.type !== 9 /* MechanicCircleAoE */
                     ) {
                       rotation = normalizeRotation(object2.rotation);
-                      rotation = rotation < 0 ? rotation + 65535 : rotation;
+                      rotation = rotation < 0 ? rotation + 65536 : rotation;
                     }
                     items.push(rotation);
                   });
@@ -1669,8 +1639,8 @@ SOFTWARE.
                       throw new Error(
                         "\u6218\u672F\u677F\u56FE\u5F62\u4F4D\u7F6E\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
                       );
-                    object2.position.x = Math.round(x - sceneWidth / 2);
-                    object2.position.y = Math.round(y - sceneHeight / 2);
+                    object2.position.x = signedCoord(x) - sceneWidth / 2;
+                    object2.position.y = signedCoord(y) - sceneHeight / 2;
                   });
                   break;
                 // 图形角度区段
@@ -1681,13 +1651,15 @@ SOFTWARE.
                       throw new Error(
                         "\u6218\u672F\u677F\u56FE\u5F62\u89D2\u5EA6\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
                       );
+                    // Game lines also store an angle. Endpoints already define their direction.
+                    if (object2.type === 12) object2.lineAngle = rotation;
                     if (
                       object2.type !== 100 /* Text */ &&
                       object2.type !== 12 /* Line */ &&
                       object2.type !== 9 /* MechanicCircleAoE */
                     ) {
                       object2.rotation +=
-                        rotation > 180 ? rotation - 65535 : rotation;
+                        signedCoord(rotation);
                       object2.rotation =
                         object2.rotation > 180
                           ? object2.rotation - 360
@@ -1742,12 +1714,9 @@ SOFTWARE.
                       );
                     switch (object2.type) {
                       case 12 /* Line */:
-                        object2.endPointOffset.x = Math.round(
-                          (param1 - sceneWidth / 2 - object2.position.x) / 2,
-                        );
-                        object2.position.x = Math.round(
-                          object2.position.x + object2.endPointOffset.x,
-                        );
+                        object2.endPointOffset.x =
+                          (signedCoord(param1) - sceneWidth / 2 - object2.position.x) / 2;
+                        object2.position.x += object2.endPointOffset.x;
                         break;
                       case 11 /* Rectangle */:
                         object2.size.width = Math.round(param1 * 10);
@@ -1772,12 +1741,9 @@ SOFTWARE.
                       );
                     switch (object2.type) {
                       case 12 /* Line */:
-                        object2.endPointOffset.y = Math.round(
-                          (param2 - sceneHeight / 2 - object2.position.y) / 2,
-                        );
-                        object2.position.y = Math.round(
-                          object2.position.y + object2.endPointOffset.y,
-                        );
+                        object2.endPointOffset.y =
+                          (signedCoord(param2) - sceneHeight / 2 - object2.position.y) / 2;
+                        object2.position.y += object2.endPointOffset.y;
                         break;
                       case 11 /* Rectangle */:
                         object2.size.height = Math.round(param2 * 10);
@@ -2026,8 +1992,8 @@ SOFTWARE.
       return {
         ...o.raw,
         position: {
-          x: Math.round((o.x - 300) / scale),
-          y: Math.round((o.y - 300) / scale),
+          x: Math.round((o.x - 300) / scale * 2) / 2,
+          y: Math.round((o.y - 300) / scale * 2) / 2,
         },
       };
     }
@@ -2134,6 +2100,8 @@ SOFTWARE.
         const fresh = ST.createObject(v.type);
         for (const k of Object.keys(fresh))
           if (k !== "position" && k !== "id") fresh[k] = v[k];
+        if (v.type === 12 && Number.isInteger(v.lineAngle) && v.lineAngle >= 0 && v.lineAngle <= 65535)
+          fresh.lineAngle = v.lineAngle;
         fresh.position = unwrap(o).position;
         return wrap(fresh);
       });
@@ -2330,8 +2298,8 @@ SOFTWARE.
         add(v.size, "height", "高さ", 10, 7680, 10);
       } else add(v, "size", "倍率 %", 1, 255);
       if (v.type === 12) {
-        add(v.endPointOffset, "x", "線 ΔX", -2560, 2560);
-        add(v.endPointOffset, "y", "線 ΔY", -1920, 1920);
+        add(v.endPointOffset, "x", "線 ΔX", -5120, 5120, 0.5);
+        add(v.endPointOffset, "y", "線 ΔY", -3840, 3840, 0.5);
         add(v, "lineWidth", "線幅", 10, 1000, 10);
       }
       add(v, "rotation", "角度 °", -180, 180);
@@ -2367,7 +2335,15 @@ SOFTWARE.
     }
     $("import").onclick = () => panel(false);
     $("inBtn").onclick = async () => {
-      const str = $("code").value.trim();
+      const input = $("code").value.trim();
+      const codes = input.match(/\[stgy:[^\]]+\]/g) || [];
+      if (codes.length !== 1) {
+        $("feedback").textContent = codes.length
+          ? "共有コードは1枚ずつ貼り付けてください。"
+          : "日記のURLではなく、[stgy: から ] までを貼り付けてください。";
+        return;
+      }
+      const str = codes[0];
       try {
         if (str.length > 20000) throw Error();
         const s = await ST.shareCodeToScene(str);
