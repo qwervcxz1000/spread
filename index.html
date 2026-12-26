@@ -253,7 +253,9 @@
     <nav>
       <small>WELD LABO</small><strong class="push">散開図エディタ</strong
       ><span id="status"></span><button id="undo">↶ 戻す</button
-      ><button id="redo">↷ 進む</button><button id="json">JSON・AI清書</button
+      ><button id="redo">↷ 進む</button><button id="import">FF14読込</button
+      ><button id="export">FF14出力</button
+      ><button id="json">JSON・AI清書</button
       ><button class="accent" id="png">PNG保存</button>
     </nav>
   </header>
@@ -292,13 +294,25 @@
       </div>
       <div id="art"></div>
       <div class="row">
-        <select id="field" aria-label="フィールド">
+        <select id="bg" aria-label="FF14背景">
+          <option value="1">背景なし</option>
+          <option value="2">市松</option>
+          <option value="3">市松・円</option>
+          <option value="4">市松・四角</option>
+          <option value="5">グレー</option>
+          <option value="6">グレー・円</option>
+          <option value="7">グレー・四角</option></select
+        ><select id="field" aria-label="フィールド">
           <option value="circle">円形</option>
           <option value="square">四角形</option></select
         ><label><input type="checkbox" id="grid" checked />グリッド</label
         ><label><input type="checkbox" id="snap" checked />吸着</label
         ><button id="cancel">選択解除</button>
       </div>
+      <button id="preview">FF14用に複製</button>
+      <p id="note">
+        FF14形式（試用版）・アイコンは簡略表示、未対応の種類は番号で表示します。背景・サイズ・角度は目安です。
+      </p>
       <p id="hint"></p>
     </section>
     <aside>
@@ -338,6 +352,1578 @@
       ><button id="apply" class="accent">図に反映</button>
     </div>
   </dialog>
+  <dialog id="st">
+    <div class="row">
+      <strong class="push">FF14 ストラテジーボード</strong
+      ><button onclick="this.closest('dialog').close()">閉じる</button>
+    </div>
+    <p id="feedback" role="status"></p>
+    <textarea id="code" aria-label="共有コード" spellcheck="false"></textarea
+    ><button class="accent" id="inBtn">新しいページに読み込む</button
+    ><button class="accent" id="outBtn">コードをコピー</button>
+    <p>ボード1枚ずつ変換します。外部への送信はありません。</p>
+  </dialog>
+  <script>
+    /* Adapted from https://github.com/Shiro-0xffffff/ffxiv-strategy-board-editor
+MIT License
+
+Copyright (c) 2020 Shiro-0xffffff
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+    var ST = (() => {
+      var __defProp = Object.defineProperty;
+      var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+      var __getOwnPropNames = Object.getOwnPropertyNames;
+      var __hasOwnProp = Object.prototype.hasOwnProperty;
+      var __export = (target, all) => {
+        for (var name in all)
+          __defProp(target, name, { get: all[name], enumerable: true });
+      };
+      var __copyProps = (to, from, except, desc) => {
+        if ((from && typeof from === "object") || typeof from === "function") {
+          for (let key of __getOwnPropNames(from))
+            if (!__hasOwnProp.call(to, key) && key !== except)
+              __defProp(to, key, {
+                get: () => from[key],
+                enumerable:
+                  !(desc = __getOwnPropDesc(from, key)) || desc.enumerable,
+              });
+        }
+        return to;
+      };
+      var __toCommonJS = (mod) =>
+        __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+      // bridge.ts
+      var bridge_exports = {};
+      __export(bridge_exports, {
+        StrategyBoardBackground: () => StrategyBoardBackground,
+        StrategyBoardObjectType: () => StrategyBoardObjectType,
+        baseRadius: () => baseRadius,
+        createObject: () => createObject,
+        getArcCenterOffset: () => getArcCenterOffset,
+        getConeCenterOffset: () => getConeCenterOffset,
+        normalizeArcAngle: () => normalizeArcAngle,
+        normalizeColor: () => normalizeColor,
+        normalizeDisplayCount: () => normalizeDisplayCount,
+        normalizeHeight: () => normalizeHeight,
+        normalizeInnerRadius: () => normalizeInnerRadius,
+        normalizeLineEndPoint: () => normalizeLineEndPoint,
+        normalizeLineWidth: () => normalizeLineWidth,
+        normalizePosition: () => normalizePosition,
+        normalizeRotation: () => normalizeRotation,
+        normalizeSize: () => normalizeSize,
+        normalizeStrategyBoardName: () => normalizeStrategyBoardName,
+        normalizeText: () => normalizeText,
+        normalizeTransparency: () => normalizeTransparency,
+        normalizeWidth: () => normalizeWidth,
+        sceneHeight: () => sceneHeight,
+        sceneToShareCode: () => sceneToShareCode,
+        sceneWidth: () => sceneWidth,
+        serializeScene: () => serializeScene,
+        shareCodeToScene: () => shareCodeToScene,
+      });
+
+      // utils.ts
+      var nanoid = () => crypto.randomUUID();
+      function uuid() {
+        return nanoid();
+      }
+      function transformStreamToUint8ArrayTransformer(transformStream) {
+        return async (input) => {
+          const writer = transformStream.writable.getWriter();
+          writer.write(input);
+          writer.close();
+          const reader = transformStream.readable.getReader();
+          const chunks = [];
+          let chunksTotalLength = 0;
+          while (true) {
+            const result = await reader.read();
+            if (result.value) {
+              chunks.push(result.value);
+              chunksTotalLength += result.value.length;
+              if (chunksTotalLength > 65535) {
+                reader.cancel();
+                throw Error();
+              }
+            }
+            if (result.done) break;
+          }
+          const output = new Uint8Array(chunksTotalLength);
+          let offset = 0;
+          for (const chunk of chunks) {
+            output.set(chunk, offset);
+            offset += chunk.length;
+          }
+          return output;
+        };
+      }
+      var crc32Table = (() => {
+        const polynomial = 3988292384;
+        const table = [];
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let j = 0; j < 8; j++) {
+            c = c & 1 ? (c >>> 1) ^ polynomial : c >>> 1;
+          }
+          table[i] = c;
+        }
+        return table;
+      })();
+      function crc32(data) {
+        let crc = 4294967295;
+        for (let i = 0; i < data.length; i++) {
+          const byte = data[i];
+          const index = (crc ^ byte) & 255;
+          crc = (crc >>> 8) ^ crc32Table[index];
+        }
+        crc = crc ^ 4294967295;
+        return crc >>> 0;
+      }
+      function clampInt(number, min, max) {
+        return Math.round(Math.min(Math.max(number, min), max));
+      }
+      var utf8Decoder = new TextDecoder();
+      var utf8Encoder = new TextEncoder();
+      function truncateString(string, maxBytes) {
+        let truncatedString = utf8Decoder.decode(
+          utf8Encoder.encode(string).subarray(0, maxBytes),
+        );
+        while (string.indexOf(truncatedString) === -1)
+          truncatedString = truncatedString.slice(0, -1);
+        return truncatedString;
+      }
+
+      // strategy-board.ts
+      var StrategyBoardBackground = /* @__PURE__ */ ((
+        StrategyBoardBackground2,
+      ) => {
+        StrategyBoardBackground2[(StrategyBoardBackground2["None"] = 1)] =
+          "None";
+        StrategyBoardBackground2[(StrategyBoardBackground2["Checkered"] = 2)] =
+          "Checkered";
+        StrategyBoardBackground2[
+          (StrategyBoardBackground2["CheckeredCircleField"] = 3)
+        ] = "CheckeredCircleField";
+        StrategyBoardBackground2[
+          (StrategyBoardBackground2["CheckeredSquareField"] = 4)
+        ] = "CheckeredSquareField";
+        StrategyBoardBackground2[(StrategyBoardBackground2["Gray"] = 5)] =
+          "Gray";
+        StrategyBoardBackground2[
+          (StrategyBoardBackground2["GrayCircleField"] = 6)
+        ] = "GrayCircleField";
+        StrategyBoardBackground2[
+          (StrategyBoardBackground2["GraySquareField"] = 7)
+        ] = "GraySquareField";
+        return StrategyBoardBackground2;
+      })(StrategyBoardBackground || {});
+      var StrategyBoardObjectType = /* @__PURE__ */ ((
+        StrategyBoardObjectType2,
+      ) => {
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Text"] = 100)] =
+          "Text";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Line"] = 12)] =
+          "Line";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Rectangle"] = 11)] =
+          "Rectangle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SymbolCircle"] = 87)
+        ] = "SymbolCircle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SymbolCross"] = 88)
+        ] = "SymbolCross";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SymbolTriangle"] = 89)
+        ] = "SymbolTriangle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SymbolSquare"] = 90)
+        ] = "SymbolSquare";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SymbolArrow"] = 94)
+        ] = "SymbolArrow";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SymbolRotate"] = 103)
+        ] = "SymbolRotate";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicCircleAoE"] = 9)
+        ] = "MechanicCircleAoE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicConeAoE"] = 10)
+        ] = "MechanicConeAoE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicDonutAoE"] = 17)
+        ] = "MechanicDonutAoE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicMovingCircleAoE"] = 126)
+        ] = "MechanicMovingCircleAoE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicStack"] = 14)
+        ] = "MechanicStack";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicMultiHitStack"] = 106)
+        ] = "MechanicMultiHitStack";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicLineStack"] = 15)
+        ] = "MechanicLineStack";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicProximityAoE"] = 16)
+        ] = "MechanicProximityAoE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTargetedProximityAoE"] = 107)
+        ] = "MechanicTargetedProximityAoE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTankbuster"] = 108)
+        ] = "MechanicTankbuster";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicRadialKnockback"] = 109)
+        ] = "MechanicRadialKnockback";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicLinearKnockback"] = 110)
+        ] = "MechanicLinearKnockback";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicGaze"] = 13)
+        ] = "MechanicGaze";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicRotateClockwise"] = 139)
+        ] = "MechanicRotateClockwise";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicRotateCounterclockwise"] = 140)
+        ] = "MechanicRotateCounterclockwise";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTower"] = 111)
+        ] = "MechanicTower";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTowerFor1"] = 127)
+        ] = "MechanicTowerFor1";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTowerFor2"] = 128)
+        ] = "MechanicTowerFor2";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTowerFor3"] = 129)
+        ] = "MechanicTowerFor3";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["MechanicTowerFor4"] = 130)
+        ] = "MechanicTowerFor4";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Targeted"] = 112)] =
+          "Targeted";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["TargetedRed"] = 131)
+        ] = "TargetedRed";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["TargetedBlue"] = 132)
+        ] = "TargetedBlue";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["TargetedPurple"] = 133)
+        ] = "TargetedPurple";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["TargetedGreen"] = 134)
+        ] = "TargetedGreen";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["PairedCircle"] = 135)
+        ] = "PairedCircle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["PairedCross"] = 136)
+        ] = "PairedCross";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["PairedTriangle"] = 138)
+        ] = "PairedTriangle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["PairedSquare"] = 137)
+        ] = "PairedSquare";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Buff"] = 113)] =
+          "Buff";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Debuff"] = 114)] =
+          "Debuff";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleTank"] = 47)] =
+          "RoleTank";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleTank1"] = 48)] =
+          "RoleTank1";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleTank2"] = 49)] =
+          "RoleTank2";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleHealer"] = 50)
+        ] = "RoleHealer";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RolePureHealer"] = 122)
+        ] = "RolePureHealer";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleBarrierHealer"] = 123)
+        ] = "RoleBarrierHealer";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleHealer1"] = 51)
+        ] = "RoleHealer1";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleHealer2"] = 52)
+        ] = "RoleHealer2";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleDPS"] = 53)] =
+          "RoleDPS";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleMeleeDPS"] = 118)
+        ] = "RoleMeleeDPS";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleRangedDPS"] = 119)
+        ] = "RoleRangedDPS";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RolePhysicalRangedDPS"] = 120)
+        ] = "RolePhysicalRangedDPS";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["RoleMagicalRangedDPS"] = 121)
+        ] = "RoleMagicalRangedDPS";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleDPS1"] = 54)] =
+          "RoleDPS1";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleDPS2"] = 55)] =
+          "RoleDPS2";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleDPS3"] = 56)] =
+          "RoleDPS3";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["RoleDPS4"] = 57)] =
+          "RoleDPS4";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobPLD"] = 27)
+        ] = "ClassJobPLD";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobWAR"] = 29)
+        ] = "ClassJobWAR";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobDRK"] = 38)
+        ] = "ClassJobDRK";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobGNB"] = 43)
+        ] = "ClassJobGNB";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobWHM"] = 32)
+        ] = "ClassJobWHM";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobSCH"] = 35)
+        ] = "ClassJobSCH";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobAST"] = 39)
+        ] = "ClassJobAST";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobSGE"] = 46)
+        ] = "ClassJobSGE";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobMNK"] = 28)
+        ] = "ClassJobMNK";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobDRG"] = 30)
+        ] = "ClassJobDRG";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobNIN"] = 36)
+        ] = "ClassJobNIN";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobSAM"] = 40)
+        ] = "ClassJobSAM";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobRPR"] = 45)
+        ] = "ClassJobRPR";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobVPR"] = 101)
+        ] = "ClassJobVPR";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobBRD"] = 31)
+        ] = "ClassJobBRD";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobMCH"] = 37)
+        ] = "ClassJobMCH";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobDNC"] = 44)
+        ] = "ClassJobDNC";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobBLM"] = 33)
+        ] = "ClassJobBLM";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobSMN"] = 34)
+        ] = "ClassJobSMN";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobRDM"] = 41)
+        ] = "ClassJobRDM";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobPCT"] = 102)
+        ] = "ClassJobPCT";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobBLU"] = 42)
+        ] = "ClassJobBLU";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobGLA"] = 18)
+        ] = "ClassJobGLA";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobMRD"] = 20)
+        ] = "ClassJobMRD";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobCNJ"] = 23)
+        ] = "ClassJobCNJ";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobPGL"] = 19)
+        ] = "ClassJobPGL";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobLNC"] = 21)
+        ] = "ClassJobLNC";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobROG"] = 26)
+        ] = "ClassJobROG";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobARC"] = 22)
+        ] = "ClassJobARC";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobTHM"] = 24)
+        ] = "ClassJobTHM";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["ClassJobACN"] = 25)
+        ] = "ClassJobACN";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["EnemySmall"] = 60)
+        ] = "EnemySmall";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["EnemyMedium"] = 62)
+        ] = "EnemyMedium";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["EnemyLarge"] = 64)
+        ] = "EnemyLarge";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack1"] = 65)
+        ] = "SignAttack1";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack2"] = 66)
+        ] = "SignAttack2";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack3"] = 67)
+        ] = "SignAttack3";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack4"] = 68)
+        ] = "SignAttack4";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack5"] = 69)
+        ] = "SignAttack5";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack6"] = 115)
+        ] = "SignAttack6";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack7"] = 116)
+        ] = "SignAttack7";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignAttack8"] = 117)
+        ] = "SignAttack8";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["SignBind1"] = 70)] =
+          "SignBind1";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["SignBind2"] = 71)] =
+          "SignBind2";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["SignBind3"] = 72)] =
+          "SignBind3";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["SignStop1"] = 73)] =
+          "SignStop1";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["SignStop2"] = 74)] =
+          "SignStop2";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignSquare"] = 75)
+        ] = "SignSquare";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignCircle"] = 76)
+        ] = "SignCircle";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["SignCross"] = 77)] =
+          "SignCross";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["SignTriangle"] = 78)
+        ] = "SignTriangle";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["WaymarkA"] = 79)] =
+          "WaymarkA";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["WaymarkB"] = 80)] =
+          "WaymarkB";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["WaymarkC"] = 81)] =
+          "WaymarkC";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["WaymarkD"] = 82)] =
+          "WaymarkD";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Waymark1"] = 83)] =
+          "Waymark1";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Waymark2"] = 84)] =
+          "Waymark2";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Waymark3"] = 85)] =
+          "Waymark3";
+        StrategyBoardObjectType2[(StrategyBoardObjectType2["Waymark4"] = 86)] =
+          "Waymark4";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["FieldCheckeredCircle"] = 4)
+        ] = "FieldCheckeredCircle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["FieldCheckeredSquare"] = 8)
+        ] = "FieldCheckeredSquare";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["FieldGrayCircle"] = 124)
+        ] = "FieldGrayCircle";
+        StrategyBoardObjectType2[
+          (StrategyBoardObjectType2["FieldGraySquare"] = 125)
+        ] = "FieldGraySquare";
+        return StrategyBoardObjectType2;
+      })(StrategyBoardObjectType || {});
+      var sceneWidth = 5120;
+      var sceneHeight = 3840;
+      function normalizePosition(position) {
+        return {
+          x: clampInt(position.x, -sceneWidth / 2, sceneWidth / 2),
+          y: clampInt(position.y, -sceneHeight / 2, sceneHeight / 2),
+        };
+      }
+      function normalizeRotation(rotation) {
+        if (rotation > 180) return Math.round(((rotation + 180) % 360) - 180);
+        if (rotation < -180) return Math.round(((rotation - 180) % 360) + 180);
+        return Math.round(rotation);
+      }
+      function normalizeSize(size) {
+        return clampInt(size, 0, 255);
+      }
+      function normalizeWidth(width) {
+        return Math.round(clampInt(width / 10, 0, (sceneWidth * 2) / 10) * 10);
+      }
+      function normalizeHeight(height) {
+        return Math.round(
+          clampInt(height / 10, 0, (sceneHeight * 2) / 10) * 10,
+        );
+      }
+      function normalizeLineEndPoint(endPoint1, endPoint2) {
+        const center = {
+          x: (endPoint1.x + endPoint2.x) / 2,
+          y: (endPoint1.y + endPoint2.y) / 2,
+        };
+        const slope = (endPoint2.y - endPoint1.y) / (endPoint2.x - endPoint1.x);
+        const topIntersectionX =
+          center.x + (-sceneHeight / 2 - center.y) / slope;
+        const bottomIntersectionX =
+          center.x + (sceneHeight / 2 - center.y) / slope;
+        const leftIntersectionY =
+          center.y + (-sceneWidth / 2 - center.x) * slope;
+        const rightIntersectionY =
+          center.y + (sceneWidth / 2 - center.x) * slope;
+        const xLowerBound = Math.max(
+          Math.min(topIntersectionX, bottomIntersectionX),
+          -sceneWidth / 2,
+        );
+        const xUpperBound = Math.min(
+          Math.max(topIntersectionX, bottomIntersectionX),
+          sceneWidth / 2,
+        );
+        const yLowerBound = Math.max(
+          Math.min(leftIntersectionY, rightIntersectionY),
+          -sceneHeight / 2,
+        );
+        const yUpperBound = Math.min(
+          Math.max(leftIntersectionY, rightIntersectionY),
+          sceneHeight / 2,
+        );
+        return [
+          {
+            x: clampInt(endPoint1.x, xLowerBound, xUpperBound),
+            y: clampInt(endPoint1.y, yLowerBound, yUpperBound),
+          },
+          {
+            x: clampInt(endPoint2.x, xLowerBound, xUpperBound),
+            y: clampInt(endPoint2.y, yLowerBound, yUpperBound),
+          },
+        ];
+      }
+      function normalizeLineWidth(lineWidth) {
+        return Math.round(
+          clampInt(
+            lineWidth / 10,
+            0,
+            Math.hypot(sceneWidth * 2, sceneHeight * 2) / 10,
+          ) * 10,
+        );
+      }
+      function normalizeArcAngle(arcAngle) {
+        return clampInt(arcAngle, 0, 360);
+      }
+      function normalizeInnerRadius(innerRadius) {
+        return clampInt(innerRadius, 0, 255);
+      }
+      function normalizeDisplayCount(displayCount) {
+        return clampInt(displayCount, 1, 63);
+      }
+      function normalizeText(text) {
+        return truncateString(text, 30);
+      }
+      function normalizeColor(color) {
+        return color.match(/^#[0-9a-fA-F]{6}$/)
+          ? color.toLowerCase()
+          : "#ffffff";
+      }
+      function normalizeTransparency(transparency) {
+        return clampInt(transparency, 0, 100);
+      }
+      var baseRadius = 2560;
+      function getConeCenterOffset(size, arcAngle, rotation, flipped) {
+        const arcAngleInRad = (arcAngle * Math.PI) / 180;
+        const centerOffsetRatio = {
+          x:
+            (arcAngle < 90
+              ? Math.sin(arcAngleInRad) / 2
+              : arcAngle < 180
+                ? 1 / 2
+                : arcAngle < 270
+                  ? (Math.sin(arcAngleInRad) + 1) / 2
+                  : 0) * (flipped ? -1 : 1),
+          y:
+            arcAngle < 90
+              ? -1 / 2
+              : arcAngle < 180
+                ? (-Math.cos(arcAngleInRad) - 1) / 2
+                : 0,
+        };
+        const rotationInRad = (rotation * Math.PI) / 180;
+        const rotatedCenterOffsetRatio = {
+          x:
+            centerOffsetRatio.x * Math.cos(rotationInRad) -
+            centerOffsetRatio.y * Math.sin(rotationInRad),
+          y:
+            centerOffsetRatio.x * Math.sin(rotationInRad) +
+            centerOffsetRatio.y * Math.cos(rotationInRad),
+        };
+        const centerOffset = {
+          x: (baseRadius * rotatedCenterOffsetRatio.x * size) / 100,
+          y: (baseRadius * rotatedCenterOffsetRatio.y * size) / 100,
+        };
+        return centerOffset;
+      }
+      function getArcCenterOffset(
+        size,
+        innerRadius,
+        arcAngle,
+        rotation,
+        flipped,
+      ) {
+        const arcAngleInRad = (arcAngle * Math.PI) / 180;
+        const centerOffsetRatio = {
+          x:
+            (arcAngle < 90
+              ? Math.sin(arcAngleInRad) / 2
+              : arcAngle < 180
+                ? 1 / 2
+                : arcAngle < 270
+                  ? (Math.sin(arcAngleInRad) + 1) / 2
+                  : 0) * (flipped ? -1 : 1),
+          y:
+            arcAngle < 90
+              ? (-Math.cos(arcAngleInRad) * (innerRadius / 256) - 1) / 2
+              : arcAngle < 180
+                ? (-Math.cos(arcAngleInRad) - 1) / 2
+                : 0,
+        };
+        const rotationInRad = (rotation * Math.PI) / 180;
+        const rotatedCenterOffsetRatio = {
+          x:
+            centerOffsetRatio.x * Math.cos(rotationInRad) -
+            centerOffsetRatio.y * Math.sin(rotationInRad),
+          y:
+            centerOffsetRatio.x * Math.sin(rotationInRad) +
+            centerOffsetRatio.y * Math.cos(rotationInRad),
+        };
+        const centerOffset = {
+          x: (baseRadius * rotatedCenterOffsetRatio.x * size) / 100,
+          y: (baseRadius * rotatedCenterOffsetRatio.y * size) / 100,
+        };
+        return centerOffset;
+      }
+      function createObject(type) {
+        const objectBase = {
+          id: uuid(),
+          type,
+          visible: true,
+          locked: false,
+          position: {
+            x: 0,
+            y: 0,
+          },
+        };
+        switch (type) {
+          // 文字
+          case 100 /* Text */:
+            const textObject = {
+              ...objectBase,
+              type,
+              text: "\u6587\u672C",
+              color: "#ffffff",
+            };
+            return textObject;
+          // 线
+          case 12 /* Line */:
+            const lineObject = {
+              ...objectBase,
+              type,
+              endPointOffset: {
+                x: 1280,
+                y: 0,
+              },
+              lineWidth: 60,
+              transparency: 0,
+              color: "#ff8000",
+            };
+            return lineObject;
+          // 矩形
+          case 11 /* Rectangle */:
+            const RectangleObject = {
+              ...objectBase,
+              type,
+              size: {
+                width: 1280,
+                height: 1280,
+              },
+              rotation: 0,
+              transparency: 0,
+              color: "#ff8000",
+            };
+            return RectangleObject;
+          // 圆形 AoE
+          case 9 /* MechanicCircleAoE */:
+            const circleObject = {
+              ...objectBase,
+              type,
+              size: 50,
+              transparency: 0,
+            };
+            return circleObject;
+          // 扇形 AoE
+          case 10 /* MechanicConeAoE */:
+            const coneObject = {
+              ...objectBase,
+              type,
+              size: 50,
+              flipped: false,
+              rotation: 0,
+              transparency: 0,
+              arcAngle: 90,
+            };
+            return coneObject;
+          // 环形 AoE
+          case 17 /* MechanicDonutAoE */:
+            const arcObject = {
+              ...objectBase,
+              type,
+              size: 50,
+              flipped: false,
+              rotation: 0,
+              transparency: 30,
+              arcAngle: 360,
+              innerRadius: 50,
+            };
+            return arcObject;
+          // 直线分摊伤害
+          case 15 /* MechanicLineStack */:
+            const mechanicLineStackObject = {
+              ...objectBase,
+              type,
+              size: 100,
+              flipped: false,
+              rotation: 0,
+              transparency: 0,
+              displayCount: 1,
+            };
+            return mechanicLineStackObject;
+          // 单向击退
+          case 110 /* MechanicLinearKnockback */:
+            const mechanicLinearKnockbackObject = {
+              ...objectBase,
+              type,
+              size: 100,
+              flipped: false,
+              rotation: 0,
+              transparency: 0,
+              displayCount: {
+                horizontal: 1,
+                vertical: 1,
+              },
+            };
+            return mechanicLinearKnockbackObject;
+          // 其他一般图形
+          default:
+            const commonObject = {
+              ...objectBase,
+              type,
+              size: 100,
+              flipped: false,
+              rotation: 0,
+              transparency: 0,
+            };
+            return commonObject;
+        }
+      }
+      function normalizeStrategyBoardName(name) {
+        return name.slice(0, 20);
+      }
+
+      // serialization.ts
+      var utf8Decoder2 = new TextDecoder();
+      var utf8Encoder2 = new TextEncoder();
+      function serializeScene(scene) {
+        const buffer = new ArrayBuffer(4096);
+        const dataView = new DataView(buffer);
+        let offset = 0;
+        const magic = 2;
+        dataView.setUint32(offset, magic, true);
+        offset += 4;
+        offset += 4;
+        offset += 8;
+        offset += 2;
+        offset += 4;
+        offset += 2;
+        const sections = [
+          { type: 1 },
+          ...scene.objects.map((object, index) => ({
+            type: 2,
+            objectIndex: index,
+          })),
+          { type: 4 },
+          { type: 5 },
+          { type: 6 },
+          { type: 7 },
+          { type: 8 },
+          { type: 10 },
+          { type: 11 },
+          { type: 12 },
+          { type: 3 },
+        ];
+        for (const { type: sectionType, objectIndex } of sections) {
+          dataView.setUint16(offset, sectionType, true);
+          offset += 2;
+          switch (sectionType) {
+            // 战术板名称区段
+            case 1:
+              const nameData = utf8Encoder2.encode(
+                normalizeStrategyBoardName(scene.name),
+              );
+              const nameLength = nameData.length + 4 - (nameData.length % 4);
+              dataView.setUint16(offset, nameLength, true);
+              offset += 2;
+              const nameBlank = new Uint8Array(buffer, offset, nameLength);
+              nameBlank.set(nameData);
+              offset += nameLength;
+              break;
+            // 图形区段
+            case 2:
+              const object = scene.objects[objectIndex];
+              const type = object.type;
+              dataView.setUint16(offset, type, true);
+              offset += 2;
+              if (type === 100 /* Text */) {
+                const textContentData = utf8Encoder2.encode(
+                  normalizeText(object.text),
+                );
+                dataView.setUint16(offset, 3, true);
+                offset += 2;
+                const textContentLength =
+                  textContentData.length + 4 - (textContentData.length % 4);
+                dataView.setUint16(offset, textContentLength, true);
+                offset += 2;
+                const textContentBlank = new Uint8Array(
+                  buffer,
+                  offset,
+                  textContentLength,
+                );
+                textContentBlank.set(textContentData);
+                offset += textContentLength;
+              }
+              break;
+            // 划分为单元的区段
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+            case 7:
+            case 8:
+            case 10:
+            case 11:
+            case 12:
+              const items = [];
+              switch (sectionType) {
+                // 背景区段
+                case 3:
+                  items.push(scene.background);
+                  break;
+                // 图形标志位区段
+                case 4:
+                  scene.objects.forEach((object2) => {
+                    let flags = 0;
+                    if (object2.visible) flags |= 1;
+                    if (object2.locked) flags |= 8;
+                    if (
+                      object2.type !== 100 /* Text */ &&
+                      object2.type !== 12 /* Line */ &&
+                      object2.type !== 11 /* Rectangle */ &&
+                      object2.type !== 9 /* MechanicCircleAoE */
+                    ) {
+                      if (object2.flipped) flags |= 2;
+                    }
+                    items.push(flags);
+                  });
+                  break;
+                // 图形位置区段
+                case 5:
+                  scene.objects.forEach((object2) => {
+                    let position = { x: 0, y: 0 };
+                    if (object2.type === 12 /* Line */) {
+                      const endPoint1 = {
+                        x: object2.position.x - object2.endPointOffset.x,
+                        y: object2.position.y - object2.endPointOffset.y,
+                      };
+                      const endPoint2 = {
+                        x: object2.position.x + object2.endPointOffset.x,
+                        y: object2.position.y + object2.endPointOffset.y,
+                      };
+                      [position] = normalizeLineEndPoint(endPoint1, endPoint2);
+                    } else {
+                      position = normalizePosition(object2.position);
+                    }
+                    position = {
+                      x: Math.round(position.x + sceneWidth / 2),
+                      y: Math.round(position.y + sceneHeight / 2),
+                    };
+                    items.push([position.x, position.y]);
+                  });
+                  break;
+                // 图形角度区段
+                case 6:
+                  scene.objects.forEach((object2) => {
+                    let rotation = 0;
+                    if (
+                      object2.type !== 100 /* Text */ &&
+                      object2.type !== 12 /* Line */ &&
+                      object2.type !== 9 /* MechanicCircleAoE */
+                    ) {
+                      rotation = normalizeRotation(object2.rotation);
+                      rotation = rotation < 0 ? rotation + 65535 : rotation;
+                    }
+                    items.push(rotation);
+                  });
+                  break;
+                // 图形尺寸区段
+                case 7:
+                  scene.objects.forEach((object2) => {
+                    let size = 100;
+                    if (
+                      object2.type !== 100 /* Text */ &&
+                      object2.type !== 12 /* Line */ &&
+                      object2.type !== 11 /* Rectangle */
+                    ) {
+                      size = normalizeSize(object2.size);
+                    }
+                    items.push(size);
+                  });
+                  break;
+                // 图形颜色区段
+                case 8:
+                  scene.objects.forEach((object2) => {
+                    let transparency = 0;
+                    let r = 255,
+                      g = 255,
+                      b = 255;
+                    if (object2.type !== 100 /* Text */) {
+                      transparency = normalizeTransparency(
+                        object2.transparency,
+                      );
+                    }
+                    if (
+                      object2.type === 100 /* Text */ ||
+                      object2.type === 12 /* Line */ ||
+                      object2.type === 11 /* Rectangle */
+                    ) {
+                      const color = normalizeColor(object2.color);
+                      [r, g, b] = color
+                        .match(/[^#]{2}/g)
+                        .map((channel) => parseInt(channel, 16));
+                    }
+                    items.push([r, g, b, transparency]);
+                  });
+                  break;
+                // 图形额外参数1区段
+                case 10:
+                  scene.objects.forEach((object2) => {
+                    let param1 = 0;
+                    switch (object2.type) {
+                      case 12 /* Line */:
+                        const endPoint1 = {
+                          x: object2.position.x - object2.endPointOffset.x,
+                          y: object2.position.y - object2.endPointOffset.y,
+                        };
+                        const endPoint2 = {
+                          x: object2.position.x + object2.endPointOffset.x,
+                          y: object2.position.y + object2.endPointOffset.y,
+                        };
+                        const [, position] = normalizeLineEndPoint(
+                          endPoint1,
+                          endPoint2,
+                        );
+                        param1 = Math.round(position.x + sceneWidth / 2);
+                        break;
+                      case 11 /* Rectangle */:
+                        param1 = Math.round(
+                          normalizeWidth(object2.size.width) / 10,
+                        );
+                        break;
+                      case 10 /* MechanicConeAoE */:
+                      case 17 /* MechanicDonutAoE */:
+                        param1 = normalizeArcAngle(object2.arcAngle);
+                        break;
+                      case 15 /* MechanicLineStack */:
+                        param1 = 1;
+                        break;
+                      case 110 /* MechanicLinearKnockback */:
+                        param1 = normalizeDisplayCount(
+                          object2.displayCount.horizontal,
+                        );
+                        break;
+                    }
+                    items.push(param1);
+                  });
+                  break;
+                // 图形额外参数2区段
+                case 11:
+                  scene.objects.forEach((object2) => {
+                    let param2 = 0;
+                    switch (object2.type) {
+                      case 12 /* Line */:
+                        const endPoint1 = {
+                          x: object2.position.x - object2.endPointOffset.x,
+                          y: object2.position.y - object2.endPointOffset.y,
+                        };
+                        const endPoint2 = {
+                          x: object2.position.x + object2.endPointOffset.x,
+                          y: object2.position.y + object2.endPointOffset.y,
+                        };
+                        const [, position] = normalizeLineEndPoint(
+                          endPoint1,
+                          endPoint2,
+                        );
+                        param2 = Math.round(position.y + sceneHeight / 2);
+                        break;
+                      case 11 /* Rectangle */:
+                        param2 = Math.round(
+                          normalizeHeight(object2.size.height) / 10,
+                        );
+                        break;
+                      case 17 /* MechanicDonutAoE */:
+                        param2 = normalizeInnerRadius(object2.innerRadius);
+                        break;
+                      case 15 /* MechanicLineStack */:
+                        param2 = normalizeDisplayCount(object2.displayCount);
+                        break;
+                      case 110 /* MechanicLinearKnockback */:
+                        param2 = normalizeDisplayCount(
+                          object2.displayCount.vertical,
+                        );
+                        break;
+                    }
+                    items.push(param2);
+                  });
+                  break;
+                // 图形额外参数3区段
+                case 12:
+                  scene.objects.forEach((object2) => {
+                    let param3 = 0;
+                    switch (object2.type) {
+                      case 12 /* Line */:
+                        param3 = Math.round(
+                          normalizeLineWidth(object2.lineWidth) / 10,
+                        );
+                        break;
+                    }
+                    items.push(param3);
+                  });
+                  break;
+              }
+              const itemType = /* @__PURE__ */ new Map([
+                [3, 1],
+                [4, 1],
+                [5, 3],
+                [6, 1],
+                [7, 0],
+                [8, 2],
+                [10, 1],
+                [11, 1],
+                [12, 1],
+              ]).get(sectionType);
+              dataView.setUint16(offset, itemType, true);
+              offset += 2;
+              const count = items.length;
+              dataView.setUint16(offset, count, true);
+              offset += 2;
+              switch (itemType) {
+                // 单字节（需要字节对齐）
+                case 0:
+                  for (const item of items) {
+                    dataView.setUint8(offset, item);
+                    offset += 1;
+                  }
+                  offset += count % 2;
+                  break;
+                // 双字节
+                case 1:
+                  for (const item of items) {
+                    dataView.setUint16(offset, item, true);
+                    offset += 2;
+                  }
+                  break;
+                // 单字节四元组
+                case 2:
+                  for (const item of items) {
+                    dataView.setUint8(offset, item[0]);
+                    dataView.setUint8(offset + 1, item[1]);
+                    dataView.setUint8(offset + 2, item[2]);
+                    dataView.setUint8(offset + 3, item[3]);
+                    offset += 4;
+                  }
+                  break;
+                // 双字节二元组
+                case 3:
+                  for (const item of items) {
+                    dataView.setUint16(offset, item[0], true);
+                    dataView.setUint16(offset + 2, item[1], true);
+                    offset += 4;
+                  }
+                  break;
+              }
+              break;
+          }
+        }
+        const contentLength = offset - 16;
+        dataView.setUint32(4, contentLength, true);
+        const dynamicLength = offset - 28;
+        dataView.setUint32(18, dynamicLength, true);
+        const data = new Uint8Array(buffer, 0, offset);
+        return data;
+      }
+      function deserializeSceneData(data) {
+        const scene = {
+          name: "",
+          background: 1 /* None */,
+          objects: [],
+        };
+        const dataView = new DataView(data.buffer);
+        let offset = 0;
+        const magic = dataView.getUint32(offset, true);
+        offset += 4;
+        if (magic !== 2)
+          console.warn(
+            `\u6218\u672F\u677F\u6570\u636E\u683C\u5F0F\u4E0D\u6B63\u786E\uFF1Amagic=${magic}`,
+          );
+        const contentLength = dataView.getUint32(offset, true);
+        offset += 4;
+        if (contentLength !== data.length - 16)
+          throw new Error(
+            "\u6218\u672F\u677F\u6570\u636E\u6821\u9A8C\u5931\u8D25",
+          );
+        offset += 8;
+        offset += 2;
+        const dynamicLength = dataView.getUint32(offset, true);
+        offset += 4;
+        if (dynamicLength !== data.length - 28)
+          throw new Error(
+            "\u6218\u672F\u677F\u6570\u636E\u6821\u9A8C\u5931\u8D25",
+          );
+        offset += 2;
+        while (offset < data.length) {
+          const sectionType = dataView.getUint16(offset, true);
+          offset += 2;
+          switch (sectionType) {
+            // 战术板名称区段
+            case 1:
+              const nameLength = dataView.getUint16(offset, true);
+              offset += 2;
+              const nameData = data.slice(offset, offset + nameLength);
+              scene.name = utf8Decoder2.decode(nameData).replace(/\0*$/, "");
+              offset += nameLength;
+              break;
+            // 图形区段
+            case 2:
+              const type = dataView.getUint16(offset, true);
+              offset += 2;
+              const object = createObject(type);
+              if (object.type === 100 /* Text */) {
+                offset += 2;
+                const textContentLength = dataView.getUint16(offset, true);
+                offset += 2;
+                const textContentData = data.slice(
+                  offset,
+                  offset + textContentLength,
+                );
+                object.text = utf8Decoder2
+                  .decode(textContentData)
+                  .replace(/\0*$/, "");
+                offset += textContentLength;
+              }
+              scene.objects.push(object);
+              break;
+            // 划分为单元的区段
+            case 3:
+            case 4:
+            case 5:
+            case 6:
+            case 7:
+            case 8:
+            case 10:
+            case 11:
+            case 12:
+              const itemType = dataView.getUint16(offset, true);
+              offset += 2;
+              const count = dataView.getUint16(offset, true);
+              offset += 2;
+              const items = [];
+              switch (itemType) {
+                // 单字节（需要字节对齐）
+                case 0:
+                  for (let index = 0; index < count; index++) {
+                    const item = dataView.getUint8(offset);
+                    offset += 1;
+                    items.push(item);
+                  }
+                  offset += count % 2;
+                  break;
+                // 双字节
+                case 1:
+                  for (let index = 0; index < count; index++) {
+                    const item = dataView.getUint16(offset, true);
+                    offset += 2;
+                    items.push(item);
+                  }
+                  break;
+                // 单字节四元组
+                case 2:
+                  for (let index = 0; index < count; index++) {
+                    const item = [
+                      dataView.getUint8(offset),
+                      dataView.getUint8(offset + 1),
+                      dataView.getUint8(offset + 2),
+                      dataView.getUint8(offset + 3),
+                    ];
+                    offset += 4;
+                    items.push(item);
+                  }
+                  break;
+                // 双字节二元组
+                case 3:
+                  for (let index = 0; index < count; index++) {
+                    const item = [
+                      dataView.getUint16(offset, true),
+                      dataView.getUint16(offset + 2, true),
+                    ];
+                    offset += 4;
+                    items.push(item);
+                  }
+                  break;
+                default:
+                  throw new Error(
+                    "\u6218\u672F\u677F\u6570\u636E\u533A\u6BB5\u6570\u636E\u5355\u5143\u7C7B\u578B\u65E0\u6CD5\u8BC6\u522B",
+                  );
+              }
+              switch (sectionType) {
+                // 背景区段
+                case 3:
+                  scene.background = items[0];
+                  break;
+                // 图形标志位区段
+                case 4:
+                  items.forEach((flags, index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u6807\u5FD7\u4F4D\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    object2.visible = Boolean(flags & 1);
+                    object2.locked = Boolean(flags & 8);
+                    const horizontalFlipped = Boolean(flags & 2);
+                    const verticalFlipped = Boolean(flags & 4);
+                    if (
+                      object2.type !== 100 /* Text */ &&
+                      object2.type !== 12 /* Line */ &&
+                      object2.type !== 11 /* Rectangle */ &&
+                      object2.type !== 9 /* MechanicCircleAoE */
+                    ) {
+                      object2.flipped = horizontalFlipped !== verticalFlipped;
+                      object2.rotation += verticalFlipped ? 180 : 0;
+                      object2.rotation =
+                        object2.rotation > 180
+                          ? object2.rotation - 360
+                          : object2.rotation;
+                    }
+                  });
+                  break;
+                // 图形位置区段
+                case 5:
+                  items.forEach(([x, y], index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u4F4D\u7F6E\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    object2.position.x = Math.round(x - sceneWidth / 2);
+                    object2.position.y = Math.round(y - sceneHeight / 2);
+                  });
+                  break;
+                // 图形角度区段
+                case 6:
+                  items.forEach((rotation, index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u89D2\u5EA6\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    if (
+                      object2.type !== 100 /* Text */ &&
+                      object2.type !== 12 /* Line */ &&
+                      object2.type !== 9 /* MechanicCircleAoE */
+                    ) {
+                      object2.rotation +=
+                        rotation > 180 ? rotation - 65535 : rotation;
+                      object2.rotation =
+                        object2.rotation > 180
+                          ? object2.rotation - 360
+                          : object2.rotation;
+                    }
+                  });
+                  break;
+                // 图形尺寸区段
+                case 7:
+                  items.forEach((size, index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u5C3A\u5BF8\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    if (
+                      object2.type !== 100 /* Text */ &&
+                      object2.type !== 12 /* Line */ &&
+                      object2.type !== 11 /* Rectangle */
+                    ) {
+                      object2.size = size;
+                    }
+                  });
+                  break;
+                // 图形颜色区段
+                case 8:
+                  items.forEach(([r, g, b, transparency], index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u989C\u8272\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    if (object2.type !== 100 /* Text */) {
+                      object2.transparency = transparency;
+                    }
+                    if (
+                      object2.type === 100 /* Text */ ||
+                      object2.type === 12 /* Line */ ||
+                      object2.type === 11 /* Rectangle */
+                    ) {
+                      object2.color = `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
+                    }
+                  });
+                  break;
+                // 图形额外参数1区段
+                case 10:
+                  items.forEach((param1, index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u989D\u5916\u53C2\u65701\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    switch (object2.type) {
+                      case 12 /* Line */:
+                        object2.endPointOffset.x = Math.round(
+                          (param1 - sceneWidth / 2 - object2.position.x) / 2,
+                        );
+                        object2.position.x = Math.round(
+                          object2.position.x + object2.endPointOffset.x,
+                        );
+                        break;
+                      case 11 /* Rectangle */:
+                        object2.size.width = Math.round(param1 * 10);
+                        break;
+                      case 10 /* MechanicConeAoE */:
+                      case 17 /* MechanicDonutAoE */:
+                        object2.arcAngle = param1;
+                        break;
+                      case 110 /* MechanicLinearKnockback */:
+                        object2.displayCount.horizontal = param1;
+                        break;
+                    }
+                  });
+                  break;
+                // 图形额外参数2区段
+                case 11:
+                  items.forEach((param2, index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u989D\u5916\u53C2\u65702\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    switch (object2.type) {
+                      case 12 /* Line */:
+                        object2.endPointOffset.y = Math.round(
+                          (param2 - sceneHeight / 2 - object2.position.y) / 2,
+                        );
+                        object2.position.y = Math.round(
+                          object2.position.y + object2.endPointOffset.y,
+                        );
+                        break;
+                      case 11 /* Rectangle */:
+                        object2.size.height = Math.round(param2 * 10);
+                        break;
+                      case 17 /* MechanicDonutAoE */:
+                        object2.innerRadius = param2;
+                        break;
+                      case 15 /* MechanicLineStack */:
+                        object2.displayCount = param2;
+                        break;
+                      case 110 /* MechanicLinearKnockback */:
+                        object2.displayCount.vertical = param2;
+                        break;
+                    }
+                  });
+                  break;
+                // 图形额外参数3区段
+                case 12:
+                  items.forEach((param3, index) => {
+                    const object2 = scene.objects[index];
+                    if (!object2)
+                      throw new Error(
+                        "\u6218\u672F\u677F\u56FE\u5F62\u989D\u5916\u53C2\u65703\u533A\u6BB5\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u6570\u636E",
+                      );
+                    switch (object2.type) {
+                      case 12 /* Line */:
+                        object2.lineWidth = Math.round(param3 * 10);
+                        break;
+                    }
+                  });
+                  break;
+              }
+              break;
+            // 未识别的区段
+            default:
+              throw new Error(
+                `\u6218\u672F\u677F\u6570\u636E\u4E2D\u5B58\u5728\u65E0\u6CD5\u8BC6\u522B\u7684\u533A\u6BB5\u7C7B\u578B: 0x${sectionType.toString(16).padStart(4, "0")}`,
+              );
+          }
+        }
+        return scene;
+      }
+
+      // share-code.ts
+      var alphabet =
+        "fReAFBudk63KL+Y-zT5DnHhQU9GZIjNr1maOpoMXiJlg8Cxcv0sy2w7qStEV4PbW";
+      async function encodeShareCode(data) {
+        const dataLength = data.length;
+        const compressionStream = new CompressionStream("deflate");
+        const compressedData =
+          await transformStreamToUint8ArrayTransformer(compressionStream)(data);
+        const packedData = new Uint8Array(compressedData.length + 6);
+        const packedDataView = new DataView(packedData.buffer);
+        packedData.set(compressedData, 6);
+        packedDataView.setUint16(4, dataLength, true);
+        const checksumContent = packedData.slice(4);
+        const checksum = crc32(checksumContent);
+        packedDataView.setUint32(0, checksum, true);
+        const values = new Uint8Array(Math.ceil((packedData.length * 4) / 3));
+        for (let index = 0; index < packedData.length / 3; index++) {
+          const tripleBytes =
+            (packedData[index * 3] << 16) |
+            (packedData[index * 3 + 1] << 8) |
+            packedData[index * 3 + 2];
+          values[index * 4] = (tripleBytes >> 18) & 63;
+          values[index * 4 + 1] = (tripleBytes >> 12) & 63;
+          values[index * 4 + 2] = (tripleBytes >> 6) & 63;
+          values[index * 4 + 3] = tripleBytes & 63;
+        }
+        const maskValue = 0;
+        const mask = alphabet[maskValue];
+        const charArray = [];
+        for (let index = 0; index < values.length; index++) {
+          const value = (values[index] + maskValue + index) % 64;
+          charArray[index] = alphabet[value];
+        }
+        const content = charArray.join("");
+        const shareCode = `[stgy:a${mask}${content}]`;
+        return shareCode;
+      }
+      async function decodeShareCode(shareCode) {
+        const matchResult = shareCode
+          .replace(/\s/g, "")
+          .match(/^\[stgy:a([a-zA-Z0-9+-])([a-zA-Z0-9+-]+)]$/);
+        if (matchResult === null)
+          throw new Error("\u5206\u4EAB\u7801\u683C\u5F0F\u4E0D\u6B63\u786E");
+        const [, mask, content] = matchResult;
+        const maskValue = alphabet.indexOf(mask);
+        if (maskValue < 0)
+          throw new Error(
+            "\u5206\u4EAB\u7801\u5305\u542B\u5F02\u5E38\u5B57\u7B26",
+          );
+        const values = new Uint8Array(content.length);
+        for (let index = 0; index < content.length; index++) {
+          const value = alphabet.indexOf(content[index]);
+          if (value < 0)
+            throw new Error(
+              "\u5206\u4EAB\u7801\u5305\u542B\u5F02\u5E38\u5B57\u7B26",
+            );
+          values[index] = value - maskValue - index;
+          values[index] = values[index] % 64;
+        }
+        const packedData = new Uint8Array(Math.floor((values.length * 3) / 4));
+        for (let index = 0; index < values.length / 4; index++) {
+          const tripleBytes =
+            (values[index * 4] << 18) |
+            (values[index * 4 + 1] << 12) |
+            (values[index * 4 + 2] << 6) |
+            values[index * 4 + 3];
+          packedData[index * 3] = tripleBytes >> 16;
+          packedData[index * 3 + 1] = tripleBytes >> 8;
+          packedData[index * 3 + 2] = tripleBytes;
+        }
+        const packedDataView = new DataView(packedData.buffer);
+        const checksum = packedDataView.getUint32(0, true);
+        const dataLength = packedDataView.getUint16(4, true);
+        const compressedData = packedData.slice(6);
+        const checksumContent = packedData.slice(4);
+        const actualChecksum = crc32(checksumContent);
+        if (actualChecksum !== checksum)
+          throw new Error("\u5206\u4EAB\u7801\u6821\u9A8C\u5931\u8D25");
+        const decompressionStream = new DecompressionStream("deflate");
+        const data =
+          await transformStreamToUint8ArrayTransformer(decompressionStream)(
+            compressedData,
+          );
+        const actualDataLength = data.length;
+        if (actualDataLength !== dataLength)
+          throw new Error(
+            "\u5206\u4EAB\u7801\u957F\u5EA6\u6821\u9A8C\u5931\u8D25",
+          );
+        return data;
+      }
+      async function shareCodeToScene(shareCode) {
+        const data = await decodeShareCode(shareCode);
+        const scene = deserializeSceneData(data);
+        return scene;
+      }
+      async function sceneToShareCode(scene) {
+        const data = serializeScene(scene);
+        const shareCode = await encodeShareCode(data);
+        return shareCode;
+      }
+      return __toCommonJS(bridge_exports);
+    })();
+  </script>
   <script>
     const $ = (id) => document.getElementById(id),
       roles = ["MT", "ST", "H1", "H2", "D1", "D2", "D3", "D4"],
@@ -400,6 +1986,476 @@
         angle: 0,
       };
     }
+    const scale = 600 / 5120,
+      roleIds = [48, 49, 51, 52, 54, 55, 56, 57],
+      mapIds = {
+        boss: 62,
+        circle: 9,
+        fan: 10,
+        ring: 17,
+        stack: 14,
+        tower: 111,
+        arrow: 94,
+        line: 12,
+        rect: 11,
+        text: 100,
+      };
+    const native = () => current().field === "stgy";
+    function wrap(v) {
+      const { position, id, ...raw } = v;
+      const kind = roleIds.includes(v.type)
+        ? "role"
+        : v.type >= 79 && v.type <= 86
+          ? "mark"
+          : Object.keys(mapIds).find((k) => mapIds[k] === v.type) || "symbol";
+      const label =
+        kind === "role"
+          ? roles[roleIds.indexOf(v.type)]
+          : kind === "mark"
+            ? marks[v.type - 79]
+            : v.text || "";
+      return {
+        kind,
+        label,
+        x: 300 + position.x * scale,
+        y: 300 + position.y * scale,
+        raw,
+      };
+    }
+    function unwrap(o) {
+      return {
+        ...o.raw,
+        position: {
+          x: Math.round((o.x - 300) / scale),
+          y: Math.round((o.y - 300) / scale),
+        },
+      };
+    }
+    function convert(o, f = 1) {
+      const { kind: k, label: l, size: r, angle: a } = o;
+      const v = ST.createObject(
+        k === "role"
+          ? roleIds[roles.indexOf(l)]
+          : k === "mark"
+            ? 79 + marks.indexOf(l)
+            : mapIds[k],
+      );
+      const size = (r * f) / scale,
+        dx = Math.sin(rad(a)),
+        dy = -Math.cos(rad(a));
+      let x = ((o.x - 300) * f) / scale,
+        y = ((o.y - 300) * f) / scale;
+      if ("rotation" in v) v.rotation = a;
+      if ("color" in v) v.color = o.color;
+      if (k === "text") v.text = o.label;
+      if (k === "line" || k === "rect") {
+        const length = Math.min(
+          size,
+          dx ? Math.max(0, (Math.sign(dx) * 2560 - x) / dx) : Infinity,
+          dy ? Math.max(0, (Math.sign(dy) * 1920 - y) / dy) : Infinity,
+        );
+        const offset = {
+          x: Math.trunc((dx * length) / 2),
+          y: Math.trunc((dy * length) / 2),
+        };
+        x += offset.x;
+        y += offset.y;
+        if (k === "line") v.endPointOffset = offset;
+        else {
+          v.size = {
+            width: Math.round(size * 0.04) * 10,
+            height: Math.round(length / 10) * 10,
+          };
+          v.transparency = 55;
+        }
+      } else if ([9, 10, 17].includes(v.type)) {
+        v.size = limit(Math.round(size / 25.6), 1, 255);
+        v.transparency = 45;
+        if (k === "ring") v.innerRadius = 128;
+        if (k === "fan") {
+          v.rotation = a - 45;
+          const d = ST.getConeCenterOffset(v.size, 90, v.rotation);
+          x += d.x;
+          y += d.y;
+        }
+      } else if (k !== "text")
+        v.size = limit(
+          Math.round(
+            (r * f * 100) / (k === "boss" ? 40 : k === "arrow" ? 65 : 18),
+          ),
+          5,
+          255,
+        );
+      v.position = {
+        x: limit(Math.round(x), -2560, 2560),
+        y: limit(Math.round(y), -1920, 1920),
+      };
+      return wrap(v);
+    }
+    function validNative(p) {
+      if (!Number.isInteger(p.bg) || p.bg < 1 || p.bg > 7) throw Error();
+      p.items = p.items.map((o) => {
+        const v = o.raw;
+        if (
+          !Number.isInteger(v.type) ||
+          !ST.StrategyBoardObjectType[v.type] ||
+          !Number.isFinite(o.x) ||
+          !Number.isFinite(o.y) ||
+          o.x < 0 ||
+          o.x > 600 ||
+          o.y < 75 ||
+          o.y > 525
+        )
+          throw Error();
+        const check = (a, b) => {
+          for (const [k, t] of Object.entries(b)) {
+            if (k === "position" || k === "id") continue;
+            const u = a[k];
+            if (typeof t === "object") check(u, t);
+            else if (
+              typeof u !== typeof t ||
+              (typeof t === "number" &&
+                (!Number.isFinite(u) || Math.abs(u) > 15000))
+            )
+              throw Error();
+          }
+        };
+        check(v, ST.createObject(v.type));
+        if (
+          ("color" in v && !/^#[a-f0-9]{6}$/i.test(v.color)) ||
+          ("text" in v && typeof v.text !== "string")
+        )
+          throw Error();
+        if (
+          typeof v.color !== "undefined" &&
+          (typeof v.color !== "string" || !/^#[a-f0-9]{6}$/i.test(v.color))
+        )
+          throw Error();
+        const fresh = ST.createObject(v.type);
+        for (const k of Object.keys(fresh))
+          if (k !== "position" && k !== "id") fresh[k] = v[k];
+        fresh.position = unwrap(o).position;
+        return wrap(fresh);
+      });
+      return p;
+    }
+    function nativeName(o) {
+      return o.label || names[o.kind] || ST.StrategyBoardObjectType[o.raw.type];
+    }
+    function nativeDiagram(clean) {
+      const p = current(),
+        bg = p.bg,
+        clear = clean && $("transparent").checked;
+      let html =
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 75 600 450" width="600" height="450" style="height:auto" text-anchor="middle" font-family="sans-serif" font-weight="bold">';
+      if (!clear)
+        html +=
+          '<rect y="75" width="600" height="450" fill="' +
+          (bg >= 5 ? "#484b52" : "#182c40") +
+          '"/>';
+      if ([2, 3, 4].includes(bg))
+        html +=
+          '<defs><pattern id="sq" width="60" height="60" patternUnits="userSpaceOnUse"><path fill="#ffffff12" d="M0 0h30v30H0zM30 30h30v30H30z"/></pattern></defs><rect y="75" width="600" height="450" fill="url(#sq)"/>';
+      if ([3, 6].includes(bg))
+        html +=
+          '<circle cx="300" cy="300" r="208" fill="none" stroke="#9aabb8"/>';
+      if ([4, 7].includes(bg))
+        html +=
+          '<rect x="92" y="92" width="416" height="416" fill="none" stroke="#9aabb8"/>';
+      if (!clean && $("grid").checked)
+        html +=
+          '<defs><pattern id="guide" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" stroke="#ffffff30" fill="none"/></pattern></defs><rect y="75" width="600" height="450" fill="url(#guide)"/>';
+      return (
+        html +
+        p.items
+          .map((o, i) => {
+            const v = o.raw,
+              { type: t, color: c, rotation: a = 0, size: s } = v;
+            if (!v.visible) return "";
+            let h = "",
+              r = typeof s === "number" ? s * 3 : 0;
+            if (t === 11)
+              h =
+                '<rect x="' +
+                (-s.width * scale) / 2 +
+                '" y="' +
+                (-s.height * scale) / 2 +
+                '" width="' +
+                s.width * scale +
+                '" height="' +
+                s.height * scale +
+                '" fill="' +
+                c +
+                '"/>';
+            else if (t === 12) {
+              const x = v.endPointOffset.x * scale,
+                y = v.endPointOffset.y * scale;
+              h =
+                '<path d="M' +
+                -x +
+                " " +
+                -y +
+                "L" +
+                x +
+                " " +
+                y +
+                '" stroke="' +
+                c +
+                '" stroke-width="' +
+                v.lineWidth * scale +
+                '"/>';
+            } else if (t === 100)
+              h =
+                '<text y="6" fill="' +
+                c +
+                '" font-size="18">' +
+                esc(v.text) +
+                "</text>";
+            else if ([9, 10, 17].includes(t)) {
+              const d =
+                t === 17
+                  ? ST.getArcCenterOffset(
+                      s,
+                      v.innerRadius,
+                      v.arcAngle,
+                      0,
+                      false,
+                    )
+                  : t === 10
+                    ? ST.getConeCenterOffset(s, v.arcAngle, 0, false)
+                    : { x: 0, y: 0 };
+              const b = rad(Math.min(359.999, v.arcAngle ?? 360)),
+                inner = (r * (v.innerRadius || 0)) / 256;
+              const arc = (d, back) =>
+                " A" +
+                d +
+                " " +
+                d +
+                " 0 " +
+                (b > Math.PI ? 1 : 0) +
+                " " +
+                (back ? 0 : 1) +
+                " " +
+                (back ? "0 " + -d : d * Math.sin(b) + " " + -d * Math.cos(b));
+              h =
+                '<path transform="translate(' +
+                -d.x * scale +
+                " " +
+                -d.y * scale +
+                ')" d="M0 ' +
+                -r +
+                arc(r, false) +
+                " L" +
+                inner * Math.sin(b) +
+                " " +
+                -inner * Math.cos(b) +
+                (inner ? arc(inner, true) : "") +
+                'Z" fill="#ff963c" stroke="#ffca7b"/>';
+            } else {
+              const m = make(o.kind, o.label, 0, 0);
+              m.size = Math.max(
+                3,
+                (s / 100) *
+                  ({ boss: 40, arrow: 65, tower: 32, stack: 42 }[o.kind] || 18),
+              );
+              if (o.kind === "symbol")
+                h =
+                  '<circle r="15" fill="#465968"/><text y="4" font-size="12" fill="white">' +
+                  t +
+                  "</text>";
+              else h = figure(m, i, true);
+            }
+            return (
+              '<g data-i="' +
+              i +
+              '" transform="translate(' +
+              o.x +
+              " " +
+              o.y +
+              ") rotate(" +
+              a +
+              ") scale(" +
+              (v.flipped ? -1 : 1) +
+              ' 1)"><g opacity="' +
+              (1 - (v.transparency || 0) / 100) +
+              '">' +
+              h +
+              "</g>" +
+              (!clean && i === sel
+                ? '<circle r="11" fill="none" stroke="white" stroke-dasharray="3 2" pointer-events="none"/>'
+                : "") +
+              "</g>"
+            );
+          })
+          .join("") +
+        "</svg>"
+      );
+    }
+    function props(o) {
+      const v = o.raw,
+        add = (obj, k, n, lo, hi, step = 1) => {
+          if (!(k in obj)) return;
+          const l = document.createElement("label"),
+            e = document.createElement("input");
+          l.textContent = n;
+          e.type =
+            typeof obj[k] === "boolean"
+              ? "checkbox"
+              : k === "color"
+                ? "color"
+                : k === "text"
+                  ? "text"
+                  : "number";
+          if (e.type === "checkbox") e.checked = obj[k];
+          else e.value = obj[k];
+          if (e.type === "number") Object.assign(e, { min: lo, max: hi, step });
+          e.onchange = () =>
+            change(() => {
+              obj[k] =
+                e.type === "number"
+                  ? limit(Math.round(+e.value / step) * step, lo, hi)
+                  : e.type === "checkbox"
+                    ? e.checked
+                    : e.value;
+              if (k === "text") o.label = v.text;
+            });
+          l.append(e);
+          $("props").append(l);
+        };
+      add(v, "text", "文字");
+      add(o, "x", "X", 0, 600, 0.0000001);
+      add(o, "y", "Y", 75, 525, 0.0000001);
+      if (v.type === 11) {
+        add(v.size, "width", "幅", 10, 10240, 10);
+        add(v.size, "height", "高さ", 10, 7680, 10);
+      } else add(v, "size", "倍率 %", 1, 255);
+      if (v.type === 12) {
+        add(v.endPointOffset, "x", "線 ΔX", -2560, 2560);
+        add(v.endPointOffset, "y", "線 ΔY", -1920, 1920);
+        add(v, "lineWidth", "線幅", 10, 1000, 10);
+      }
+      add(v, "rotation", "角度 °", -180, 180);
+      add(v, "arcAngle", "開き °", 1, 360);
+      add(v, "innerRadius", "内径比", 0, 255);
+      add(v, "color", "色");
+      add(v, "transparency", "透明度 %", 0, 100);
+      add(v, "flipped", "反転");
+      add(v, "visible", "表示");
+      add(v, "locked", "移動ロック");
+      for (const [label, j] of [
+        ["最前面", items().length - 1],
+        ["最背面", 0],
+      ])
+        button("props", label, () =>
+          change(() => {
+            items().splice(sel, 1);
+            items().splice(j, 0, o);
+            sel = j;
+          }),
+        );
+    }
+    function panel(out) {
+      $("st").showModal();
+      $("code").value = "";
+      $("code").readOnly = out;
+      $("inBtn").hidden = out;
+      $("outBtn").hidden = !out;
+      $("feedback").textContent = out
+        ? "変換中…"
+        : "[stgy:…] を貼り付けてください。今の図を残し、新しいページに追加します。";
+      $("code").focus();
+    }
+    $("import").onclick = () => panel(false);
+    $("inBtn").onclick = async () => {
+      const str = $("code").value.trim();
+      try {
+        if (str.length > 20000) throw Error();
+        const s = await ST.shareCodeToScene(str);
+        const p = validNative({
+          name: s.name,
+          field: "stgy",
+          bg: s.background,
+          items: s.objects.reverse().map(wrap),
+        });
+        if (p.items.length > 150 || p.name.length > 40) throw Error();
+        insert(p);
+        $("st").close();
+      } catch {
+        $("feedback").textContent =
+          "読み込めません。コード全体と対応形式を確認してください。";
+      }
+    };
+    function asScene() {
+      const p = current();
+      const objs = native()
+        ? p.items
+        : p.items
+            .slice()
+            .sort((a, b) => layer(a.kind) - layer(b.kind))
+            .map((o) => convert(o, 0.73));
+      return {
+        name: p.name,
+        background: native() ? p.bg : p.field === "circle" ? 3 : 4,
+        objects: objs.map(unwrap).reverse(),
+      };
+    }
+    function layer(k) {
+      return { mark: 1, boss: 2, line: 3, arrow: 3, role: 4, text: 5 }[k] || 0;
+    }
+    $("preview").onclick = () => {
+      const s = asScene();
+      insert({
+        name: s.name,
+        field: "stgy",
+        bg: s.background,
+        items: s.objects.reverse().map(wrap),
+      });
+    };
+    $("export").onclick = async () => {
+      panel(true);
+      $("outBtn").disabled = true;
+      try {
+        const s = asScene();
+        if (!s.name.trim()) throw Error("ページ名を入力してください。");
+        if (!s.objects.length) throw Error("パーツを配置してください。");
+        if (
+          ST.normalizeStrategyBoardName(s.name) !== s.name ||
+          s.objects.some(
+            (v) => v.type === 100 && ST.normalizeText(v.text) !== v.text,
+          )
+        )
+          throw Error(
+            "ページ名は20文字、各テキストは30バイト以内にしてください。",
+          );
+        const code = await ST.sceneToShareCode(s),
+          decoded = await ST.shareCodeToScene(code);
+        const a = ST.serializeScene(s),
+          b = ST.serializeScene(decoded);
+        if (a.length !== b.length || !a.every((v, i) => v === b[i]))
+          throw Error("変換後のデータを確認できませんでした。");
+        $("code").value = code;
+        $("code").select();
+        $("outBtn").disabled = false;
+        $("feedback").textContent =
+          s.objects.length +
+          "パーツ・再読込確認済み。" +
+          (native() ? "" : "標準図の色や大きさ、矢印などは近似変換です。") +
+          "ゲーム内で表示をご確認ください。";
+      } catch (e) {
+        $("feedback").textContent = "出力できません。" + e.message;
+      }
+    };
+    $("outBtn").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("code").value);
+        $("feedback").textContent = "コピーしました";
+      } catch {
+        $("code").select();
+        $("feedback").textContent = "選択されたコードをコピーしてください";
+      }
+    };
+    $("bg").onchange = (e) => change(() => (current().bg = +e.target.value));
+
     function sample() {
       const items = [make("boss")];
       ["MT", "D4", "H2", "D2", "ST", "D1", "H1", "D3"].forEach((r, i) => {
@@ -444,11 +2500,15 @@
         if (
           typeof p.name !== "string" ||
           p.name.length > 40 ||
-          !["circle", "square"].includes(p.field) ||
+          !["circle", "square", "stgy"].includes(p.field) ||
           !Array.isArray(p.items) ||
           p.items.length > 150
         )
           throw Error();
+        if (p.field === "stgy") {
+          validNative(p);
+          continue;
+        }
         for (const o of p.items)
           if (
             !Object.hasOwn(names, o.kind) ||
@@ -639,6 +2699,7 @@
       );
     }
     function diagram(clean = false) {
+      if (native()) return nativeDiagram(clean);
       const square = current().field === "square",
         edge = square
           ? '<rect x="22" y="22" width="556" height="556" rx="5"/>'
@@ -710,6 +2771,15 @@
       $("redo").disabled = !redo.length;
       $("name").value = current().name;
       $("field").value = current().field;
+      $("field").hidden = native();
+      $("bg").hidden = $("note").hidden = !native();
+      $("bg").value = current().bg;
+      $("preview").hidden = native();
+      $("align").disabled =
+        native() &&
+        !roles.every((l) =>
+          items().some((o) => o.kind === "role" && o.label === l),
+        );
       $("remove").disabled = pages.length === 1;
       $("tabs").replaceChildren();
       pages.forEach(
@@ -733,12 +2803,21 @@
           : "パーツをドラッグして移動。重なったパーツは一覧から選べます。";
       $("list").replaceChildren(new Option("選択してください", -1));
       items().forEach((v, i) =>
-        $("list").add(new Option(i + 1 + "　" + (v.label || names[v.kind]), i)),
+        $("list").add(
+          new Option(
+            i +
+              1 +
+              "　" +
+              (native() ? nativeName(v) : v.label || names[v.kind]),
+            i,
+          ),
+        ),
       );
       $("list").value = sel;
       $("props").replaceChildren();
       $("del").disabled = $("center").disabled = !o;
       if (!o) return;
+      if (native()) return props(o);
       for (const [k, title] of Object.entries({
         label: "文字",
         x: "X",
@@ -800,7 +2879,12 @@
     $("sample").onclick = () => insert(sample());
     $("dup").onclick = () => insert(structuredClone(current()));
     $("add").onclick = () =>
-      insert({ name: "新しい散開図", field: current().field, items: [] });
+      insert({
+        name: "新しい散開図",
+        field: current().field,
+        bg: current().bg,
+        items: [],
+      });
     $("remove").onclick = () =>
       change(() => {
         reset();
@@ -818,7 +2902,7 @@
       const r = limit(
         a.reduce((s, o) => s + Math.hypot(o.x - 300, o.y - 300), 0) / 8,
         60,
-        270,
+        native() ? 220 : 270,
       );
       change(() =>
         a.forEach((o, i) => {
@@ -831,7 +2915,8 @@
       const r = $("art").getBoundingClientRect();
       return [
         ((e.clientX - r.left) * 600) / r.width,
-        ((e.clientY - r.top) * 600) / r.height,
+        (native() ? 75 : 0) +
+          ((e.clientY - r.top) * (native() ? 450 : 600)) / r.height,
       ];
     }
     const coord = (v) =>
@@ -857,12 +2942,13 @@
               ? items().push(make(k, l || (k === "text" ? "メモ" : ""))) - 1
               : idx;
           Object.assign(selected(), { x: coord(x), y: coord(y) });
+          if (native() && idx < 0) items()[sel] = convert(selected());
           tool = null;
         });
         return;
       }
       sel = hit ? +hit.dataset.i : -1;
-      if (hit) {
+      if (hit && !selected().raw?.locked) {
         $("art").setPointerCapture(e.pointerId);
         drag = {
           id: e.pointerId,
@@ -876,7 +2962,10 @@
     $("art").onpointermove = (e) => {
       if (e.pointerId !== drag?.id) return;
       const [x, y] = point(e);
-      Object.assign(selected(), { x: coord(x - drag.x), y: coord(y - drag.y) });
+      Object.assign(selected(), {
+        x: coord(x - drag.x),
+        y: native() ? limit(coord(y - drag.y), 75, 525) : coord(y - drag.y),
+      });
       paint();
     };
     $("art").onlostpointercapture = () => {
@@ -888,6 +2977,7 @@
     };
     document.onkeydown = (e) => {
       if (
+        $("st").open ||
         $("modal").open ||
         drag ||
         ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)
@@ -900,7 +2990,7 @@
       }
       if (!selected()) return;
       if (e.key === "Delete") $("del").click();
-      if (e.key.startsWith("Arrow")) {
+      if (e.key.startsWith("Arrow") && !selected().raw?.locked) {
         e.preventDefault();
         const k = ["ArrowLeft", "ArrowRight"].includes(e.key) ? "x" : "y";
         change(
@@ -909,8 +2999,8 @@
               selected()[k] +
                 (["ArrowLeft", "ArrowUp"].includes(e.key) ? -1 : 1) *
                   (e.shiftKey ? 10 : 1),
-              0,
-              600,
+              native() && k === "y" ? 75 : 0,
+              native() && k === "y" ? 525 : 600,
             )),
         );
       }
@@ -926,12 +3016,14 @@
       new Blob([diagram(true)], { type: "image/svg+xml;charset=utf-8" });
     $("svg").onclick = () => download(vector(), current().name + ".svg");
     $("png").onclick = () => {
+      const height = native() ? 1200 : 1600;
       const img = new Image(),
         name = current().name;
       img.onload = () => {
         const c = document.createElement("canvas");
-        c.width = c.height = 1600;
-        c.getContext("2d").drawImage(img, 0, 0, 1600, 1600);
+        c.width = 1600;
+        c.height = height;
+        c.getContext("2d").drawImage(img, 0, 0, 1600, height);
         URL.revokeObjectURL(img.src);
         c.toBlob((b) => download(b, name + ".png"));
       };
@@ -980,7 +3072,7 @@
     $("copy").onclick = () => copy($("raw").value);
     $("prompt").onclick = () =>
       copy(
-        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。全ページ・全項目の形式を保ち、JSONだけ返してください。\n" +
+        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。fieldがstgyのページはY範囲75～525、rawはゲーム属性で保持し、テキスト変更はraw.textに反映してください。全ページ・全項目の形式を保ち、JSONだけ返してください。\n" +
           $("raw").value,
       );
     render();
