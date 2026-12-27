@@ -2575,6 +2575,16 @@ SOFTWARE.
         add(v.endPointOffset, "x", "線 ΔX", -5120, 5120, 0.5);
         add(v.endPointOffset, "y", "線 ΔY", -3840, 3840, 0.5);
         add(v, "lineWidth", "線幅", 10, 1000, 10);
+        const d = v.endPointOffset;
+        if (!v.locked && d.x && d.y) {
+          const horizontal = Math.abs(d.x) >= Math.abs(d.y);
+          button("props", horizontal ? "水平に揃える" : "垂直に揃える", () =>
+            change(() => {
+              d[horizontal ? "y" : "x"] = 0;
+              v.lineAngle = horizontal ? 0 : 90;
+            }),
+          );
+        }
       }
       add(v, "rotation", "角度 °", -180, 180);
       add(v, "arcAngle", "開き °", 1, 360);
@@ -3335,7 +3345,7 @@ SOFTWARE.
     $("copy").onclick = () => copy($("raw").value);
     $("prompt").onclick = () =>
       copy(
-        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。fieldがstgyのページはY範囲75～525、rawはゲーム属性で保持し、テキスト変更はraw.textに反映してください。この1ページの全項目の形式を保ち、JSONだけ返してください。\n" +
+        "FF14の散開図を清書してください。担当・方角・処理順・ギミックの位置と判定範囲は維持し、文字の重なりや配置のずれを最小限の変更で整えてください。区切り線に限り、水平・垂直から2度以内の傾きは中心を保って補正し、隙間が出ないようにしてください。補正対象の区切り線でraw.typeが12の場合はendPointOffsetの短い軸を0にし、lineAngleも水平0・垂直90に揃えてください。意図的な斜線・判定範囲・ロック中の項目は補正対象外です。左上原点、右がX正、下がY正、座標0～600、中心300,300。角度は上が0度で時計回り。sizeは半径または長さまたは文字サイズです。fieldがstgyのページはY範囲75～525、rawはゲーム属性で保持し、テキスト変更はraw.textに反映してください。この1ページの全項目の形式を保ち、JSONだけ返してください。\n" +
           $("raw").value,
       );
     render();
